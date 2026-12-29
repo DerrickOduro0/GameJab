@@ -1,5 +1,5 @@
 "use server";
-import { and, eq, gt, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lt, ne, or } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { getMe, isStaff, overLimit, requireUser, type Me } from "@/lib/auth";
 import { getDb, type Tx } from "@/lib/db";
@@ -15,9 +15,9 @@ import { isNew, textProblem } from "@/lib/safety";
 import { isSticker } from "@/lib/stickers";
 
 // Who hears about every message. In a cup: its players, anyone who has written there, and the whole team.
-// In a match: its two players. In the community chat: nobody, unless they're answered or named.
+// In a match: its two players. In the community chat: everyone with an account.
 async function audience(tx: Tx, kind: "lobby" | "cup" | "match", id: number) {
-  if (kind === "lobby") return [];
+  if (kind === "lobby") return (await tx.select({ id: users.id }).from(users).where(or(isNull(users.bannedUntil), lt(users.bannedUntil, new Date())))).map((u) => u.id);
   if (kind === "match") return (await tx.select({ id: entries.userId }).from(entries).innerJoin(matches, or(eq(matches.homeId, entries.id), eq(matches.awayId, entries.id))).where(eq(matches.id, id))).flatMap((r) => r.id ?? []);
   const lists = [
     await tx.select({ id: entries.userId }).from(entries).where(and(eq(entries.cupId, id), ne(entries.status, "declined"))),
