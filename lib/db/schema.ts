@@ -127,6 +127,17 @@ export const styles = pgTable("styles", {
   createdAt: createdAt(),
 });
 
+// The latest messages from a YouTube live chat, shared by everyone watching. Cleared after a day.
+export type ChatLine = { id: string; name: string; text: string; tag?: string };
+export const chats = pgTable("chats", {
+  videoId: text("video_id").primaryKey(),
+  chatId: text("chat_id").notNull().default(""),
+  pageToken: text("page_token").notNull().default(""),
+  state: text("state").notNull().default("wait"),
+  lines: jsonb("lines").$type<ChatLine[]>().notNull().default([]),
+  nextAt: when("next_at").notNull(),
+});
+
 // When the site last did a regular job, such as sending reminders.
 export const jobs = pgTable("jobs", { name: text("name").primaryKey(), ranAt: when("ran_at").notNull() });
 

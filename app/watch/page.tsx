@@ -24,7 +24,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
       <LiveRefresh seconds={30} />
       <section className="band page"><div className="in">
         <div className="ends"><h1>Watch</h1><Link className="btn" href="/watch/live">Go live</Link></div>
-        {main ? <OnAir key={main.key} live={main} /> : <div className="nolive"><h2>Nobody is live right now</h2><p>Streaming a match on YouTube or TikTok? Add your link and it shows here for everyone.</p><div className="acts">{links.youtubeUrl && <a className="btn small line" href={links.youtubeUrl} target="_blank" rel="noopener">GameJab on YouTube</a>}{links.tiktokUrl && <a className="btn small line" href={links.tiktokUrl} target="_blank" rel="noopener">GameJab on TikTok</a>}</div></div>}
+        {main ? <OnAir key={main.key} live={main} chat /> : <div className="nolive"><h2>Nobody is live right now</h2><p>Streaming a match on YouTube or TikTok? Add your link and it shows here for everyone.</p><div className="acts">{links.youtubeUrl && <a className="btn small line" href={links.youtubeUrl} target="_blank" rel="noopener">GameJab on YouTube</a>}{links.tiktokUrl && <a className="btn small line" href={links.tiktokUrl} target="_blank" rel="noopener">GameJab on TikTok</a>}</div></div>}
         {rest.length > 0 && <div><h2>Also live</h2><ul className="alsolive">{rest.map((x) => {
           const yt = youtubeId(x.url);
           return <li key={x.key}><Open x={x} yt={yt}><span className="still">{yt && <img src={`https://i.ytimg.com/vi/${yt}/mqdefault.jpg`} alt="" loading="lazy" width={320} height={180} />}{!yt && <span className="tt"><Play /></span>}<b className="live">Live</b></span><span><b>{x.title}</b><small>{x.by}{yt ? "" : ", opens TikTok"}</small></span></Open></li>;

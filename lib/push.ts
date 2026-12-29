@@ -2,7 +2,7 @@ import "server-only";
 import { and, count, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { generateVAPIDKeys, sendNotification } from "web-push";
 import { getDb } from "./db";
-import { cups, devices, entries, matches, notifications, resultLog, scoreReports, serverKeys, users } from "./db/schema";
+import { chats, cups, devices, entries, matches, notifications, resultLog, scoreReports, serverKeys, users } from "./db/schema";
 import { runMatchDays } from "./settle";
 import { notify } from "./notify";
 import { tellPlayers } from "./results";
@@ -77,6 +77,7 @@ export async function sendReminders() {
   });
   const old = new Date(Date.now() - 14 * 86_400_000);
   await db.update(scoreReports).set({ shot: null }).where(and(isNotNull(scoreReports.shot), lt(scoreReports.createdAt, old)));
+  await db.delete(chats).where(lt(chats.nextAt, new Date(Date.now() - 86_400_000)));
   await db.update(resultLog).set({ shot: null }).where(and(isNotNull(resultLog.shot), lt(resultLog.createdAt, old)));
 }
 

@@ -9,7 +9,7 @@ const csp = [
   "img-src 'self' data: blob: https://i.ytimg.com",
   "font-src 'self' data:",
   `connect-src 'self'${dev ? " ws: http://localhost:*" : ""}`,
-  "frame-src https://www.youtube-nocookie.com https://www.tiktok.com",
+  "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://www.tiktok.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
   "form-action 'self'",

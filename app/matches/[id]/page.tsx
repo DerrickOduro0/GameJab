@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
 import { Crest } from "@/components/Crest";
 import { LiveRefresh, Share } from "@/components/Live";
+import LiveChat from "@/components/LiveChat";
+import { chatReady } from "@/lib/chat";
 import MatchPlan from "@/components/MatchPlan";
 import ScorePanel from "@/components/ScorePanel";
 import Thread from "@/components/Thread";
@@ -36,6 +38,7 @@ export default async function Page(props: Props) {
   const { match: m, view } = found;
   const own = m.state === "done" ? undefined : (await listLive()).find((x) => x.matchId === m.id && x.streamId !== null); // a player streaming it
   const stream = m.streamUrl || (m.state === "live" ? view.cup.streamUrl : "") || (own && youtubeId(own.url) ? own.url : "");
+  const chat = stream && (m.state === "live" || own) ? youtubeId(stream) : null;
   const winner = m.winnerId === m.homeId ? m.home : m.winnerId ? m.away : null;
   return (
     <>
@@ -45,6 +48,7 @@ export default async function Page(props: Props) {
         <h1 className="tie"><Side m={m} side="home" /><b>{m.homeScore !== null ? `${m.homeScore}–${m.awayScore}` : "v"}</b><Side m={m} side="away" /></h1>
         <p className="center">{m.state === "live" ? <b className="status live">Live</b> : m.state === "done" ? !winner ? (m.homeScore === null ? "Not played, so both players lose." : "Draw") : `${winner.name} ${m.stage === "table" ? "won" : "went through"}${m.walkover ? " by no-show" : m.homePens !== null ? `, ${m.homePens}–${m.awayPens} on penalties` : ""}.` : whenText(m)}</p>
         {stream && <div className="frame"><Player url={stream} title="Match stream" live={m.state !== "done"} /></div>}
+        {chat && <LiveChat id={chat} ready={chatReady()} />}
         <div className="acts">{stream && <a className="btn small line" href={stream} target="_blank" rel="noopener">Open on YouTube</a>}{own && !youtubeId(own.url) && <a className="btn small" href={own.url} target="_blank" rel="noopener">Watch {own.by} live on TikTok</a>}<Share title={`${name(m, "home")} v ${name(m, "away")}`} /></div>
       </div></section>
       <section className="band"><div className="in slim"><MatchPlan m={m} days={view.cup.roundDays} /><ScorePanel m={m} /><Thread target={{ kind: "match", id: m.id }} path={`/matches/${m.id}`} /></div></section>

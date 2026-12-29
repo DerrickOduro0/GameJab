@@ -26,15 +26,19 @@ On serverless hosts such as Vercel, use your database's pooled connection string
 
 Anyone signed in can press **Go live** on Watch and add a YouTube live link, which plays on the site, or a TikTok live link, which opens TikTok. A stream shows until its owner ends it, or for four hours. Staff can take one down. For an official broadcast, add a YouTube link to the cup or match in the dashboard and mark the match as live.
 
-## Run a cup
+**YouTube chat.** Set `YOUTUBE_API_KEY` (a Google Cloud API key limited to the YouTube Data API v3) and a stream's chat shows beside it on every device. Google's free limit covers about three hours of steady streaming a day, and checks slow down as it runs out. Without a key, computers can open YouTube's own chat box and phones get a link.
 
-New cup, open sign-ups, confirm players, make the draw, enter results. Winners move forward on their own. Changing an earlier result clears the later matches it affects.
+## Run a competition
+
+New competition, choose a style, open sign-ups, confirm players, make the draw. Players report results and the table or bracket moves on. The styles are knockout, league, groups, groups then knockout, and Champions League style. Tick **Save this style** to use a set-up again. When every table match is played, press **Start the knockout**. Changing an earlier knockout result clears the later matches it affects.
+
+**Match days.** Each round lasts the number of days you choose and ends at midnight in `SITE_TIME_ZONE`. If a match isn't played, a player who said they were ready wins 3–0. If both were ready, a league match is a 0–0 draw and a knockout match gets one extra day. If neither was, a league match is lost by both, and a knockout match is yours to decide.
 
 ## Match reminders and phone alerts
 
 Alerts need HTTPS on the live site and nothing else: the keys are made on first use and kept in the database. On iPhone they only work once the site is added to the Home Screen.
 
-Players are reminded about 15 minutes before kick-off. Any visit to the site checks for due reminders, but don't rely on that alone. Set `CRON_SECRET`, then have a scheduler such as cron-job.org call `https://your-site/api/reminders` every five minutes with the header `Authorization: Bearer <your CRON_SECRET>`.
+Players are reminded about 15 minutes before kick-off. On Vercel with Supabase, each deploy sets up a five-minute check inside the database by itself, and `/api/health` says when it last ran. Any visit to the site checks too. On another host, set `CRON_SECRET`, then have a scheduler such as cron-job.org call `https://your-site/api/reminders` every five minutes with the header `Authorization: Bearer <your CRON_SECRET>`.
 
 ## Scores
 
@@ -49,7 +53,7 @@ Both players report the score on the match page. If they agree, it's saved and t
 
 ## Where things are
 
-- `lib/cup.ts`: knockout rules (tested by `npm test`)
+- `lib/cup.ts`, `lib/league.ts`, `lib/days.ts`: knockout, table and deadline rules (tested by `npm test`)
 - `lib/db/schema.ts`: database tables. After changing it, run `npm run db:generate`, then `npm run db:migrate`
 - `lib/queries.ts`, `lib/community.ts`: everything the public pages read. They never read phone numbers
 - `lib/safety.ts`: what posts and comments may contain
