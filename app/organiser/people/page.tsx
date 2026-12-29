@@ -1,6 +1,6 @@
 import { desc, ilike, or } from "drizzle-orm";
 import Link from "next/link";
-import { ban, makeResetLink, setModerator, unban } from "@/app/actions/moderation";
+import { ban, makeResetLink, setRole, unban } from "@/app/actions/moderation";
 import { Ago } from "@/components/Bits";
 import Organiser from "@/components/Organiser";
 import { ActionButton, ActionForm, Field } from "@/components/ui";
@@ -9,6 +9,8 @@ import { getDb } from "@/lib/db";
 import { users } from "@/lib/db/schema";
 import { formatWhen } from "@/lib/format";
 
+const ROLES = { player: "player", moderator: "moderator", co_organiser: "co-organiser", organiser: "organiser" };
+
 export default async function Page({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const me = await requireStaff();
   const { q } = await searchParams;
@@ -16,20 +18,22 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
   const like = `%${search.replace(/[\\%_]/g, "\\$&")}%`;
   // Phone numbers are deliberately left out, because moderators can open this page.
   const list = await (await getDb()).select({ id: users.id, username: users.username, gameName: users.gameName, role: users.role, bannedUntil: users.bannedUntil, banReason: users.banReason, createdAt: users.createdAt })
-    .from(users).where(search ? or(ilike(users.username, like), ilike(users.gameName, like)) : undefined).orderBy(desc(users.createdAt)).limit(50);
+    .from(users).where(search ? or(ilike(users.username, like), ilike(users.gameName, like)) : undefined).orderBy(desc(users.role), desc(users.createdAt)).limit(50);
   return (
     <Organiser title="People">
       <form className="search" role="search"><input name="q" type="search" defaultValue={search} placeholder="Find a username" aria-label="Find a username" /><button className="btn small">Search</button></form>
       <div className="card">{!list.length && <p>Nobody matches that.</p>}{list.map((u) => (
         <details className="editor" key={u.id} open={list.length === 1}>
-          <summary><span>{u.username}</span><small>{isBanned(u) ? "suspended" : u.role === "player" ? u.gameName : u.role}, joined <Ago date={u.createdAt} /></small></summary>
+          <summary><span>{u.username}</span><small>{isBanned(u) ? "suspended" : u.role === "player" ? u.gameName || "player" : ROLES[u.role]}, joined <Ago date={u.createdAt} /></small></summary>
           <div className="acts"><Link className="btn small line" href={`/players/${u.username}`}>Profile</Link>
             {me.role === "organiser" && u.role !== "organiser" && <>
-              {!isBanned(u) && <ActionButton className="btn small line" action={setModerator.bind(null, u.id, u.role !== "moderator")} confirm={u.role === "moderator" ? "Remove as moderator?" : "Let them remove posts and ban players?"}>{u.role === "moderator" ? "Remove as moderator" : "Make moderator"}</ActionButton>}
               <ActionButton className="btn small line" action={makeResetLink.bind(null, u.id)} confirm="Make a new link?">Password reset link</ActionButton></>}
             {isBanned(u) && <ActionButton action={unban.bind(null, u.id)}>Lift the suspension</ActionButton>}</div>
+          {me.role === "organiser" && u.role !== "organiser" && !isBanned(u) && <ActionForm key={u.role} action={setRole.bind(null, u.id)} submit="Save role" tone="btn small" className="role-form">
+            <Field label="Role" hint="A moderator removes posts and suspends players. A co-organiser does that and runs cups too, but can't see phone numbers, delete a cup or change roles and settings."><select name="role" defaultValue={u.role}><option value="player">Player</option><option value="moderator">Moderator</option><option value="co_organiser">Co-organiser</option></select></Field>
+          </ActionForm>}
           {isBanned(u) ? <p>{u.bannedUntil!.getFullYear() > 9000 ? "Banned for good." : `Suspended until ${formatWhen(u.bannedUntil!)}.`} {u.banReason}</p>
-            : u.role !== "organiser" && u.id !== me.id && <ActionForm action={ban.bind(null, u.id)} submit="Suspend" tone="btn small" className="grid2">
+            : u.id !== me.id && (u.role === "player" || (me.role === "organiser" && u.role !== "organiser")) && <ActionForm action={ban.bind(null, u.id)} submit="Suspend" tone="btn small" className="grid2">
               <Field label="How long"><select name="length" defaultValue="1"><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option><option value="forever">For good</option></select></Field>
               <Field label="Reason" hint="They see this when they try to sign in."><input name="reason" maxLength={200} /></Field>
               <label className="tick"><input type="checkbox" name="wipe" /> <span>Also remove all their posts and comments</span></label>

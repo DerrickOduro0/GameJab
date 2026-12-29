@@ -11,7 +11,7 @@ import { Crest } from "@/components/Crest";
 import PostCard from "@/components/PostCard";
 import Report from "@/components/Report";
 import { ActionButton } from "@/components/ui";
-import { getMe, isBanned, isStaff } from "@/lib/auth";
+import { deskFor, getMe, isBanned, isStaff } from "@/lib/auth";
 import { getProfile, hasBlocked, listPosts } from "@/lib/community";
 import { STATUS } from "@/lib/status";
 
@@ -38,7 +38,7 @@ export default async function Page(props: Props) {
         {user.bio && <p className="body">{user.bio}</p>}
         {isBanned(user) && <p className="tag">Suspended</p>}
         <div className="acts tools">
-          {mine && <><Link className="btn small" href="/settings/look">Customise your look</Link><Link className="btn small ghost" href="/settings">Settings</Link><Link className="btn small ghost" href="/community/new">New post</Link>{isStaff(me) && <Link className="btn small ghost" href={me.role === "organiser" ? "/organiser" : "/organiser/reports"}>Dashboard</Link>}<form action={logout}><button className="btn small ghost">Sign out</button></form></>}
+          {mine && <><Link className="btn small" href="/settings/look">Customise your look</Link><Link className="btn small ghost" href="/settings">Settings</Link><Link className="btn small ghost" href="/community/new">New post</Link>{isStaff(me) && <Link className="btn small ghost" href={deskFor(me)!}>Dashboard</Link>}<form action={logout}><button className="btn small ghost">Sign out</button></form></>}
           {me && !mine && <><ActionButton className="btn small ghost" action={setBlock.bind(null, user.id, !blocked)} confirm={blocked ? undefined : "Tap to block"}>{blocked ? "Unblock" : "Block"}</ActionButton><Report kind="user" id={user.id} /></>}
           {isStaff(me) && !mine && <Link className="btn small ghost" href={`/organiser/people?q=${user.username}`}>Manage</Link>}
         </div>

@@ -4,7 +4,7 @@ import { logout } from "@/app/actions/account";
 import { AlertSync } from "@/components/Alerts";
 import Install from "@/components/Install";
 import Nav from "@/components/Nav";
-import { getMe } from "@/lib/auth";
+import { deskFor, getMe } from "@/lib/auth";
 import { unreadCount } from "@/lib/community";
 import { remindersOnVisit } from "@/lib/push";
 import { after } from "next/server";
@@ -30,7 +30,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   after(remindersOnVisit);
   const [s, me, unread] = await Promise.all([getSettings(), getMe(), unreadCount()]);
   const social = [["YouTube", s.youtubeUrl], ["TikTok", s.tiktokUrl], ["WhatsApp", s.whatsappUrl]].filter(([, url]) => url);
-  const desk = me?.role === "organiser" ? "/organiser" : me?.role === "moderator" ? "/organiser/reports" : null;
+  const desk = deskFor(me);
   return (
     <html lang="en" data-scroll-behavior="smooth">
       <body>

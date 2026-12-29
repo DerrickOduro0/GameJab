@@ -1,7 +1,8 @@
 "use server";
 import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { overLimit, requireOrganiser, requireUser } from "@/lib/auth";
+import { OWN, ownMatch } from "@/lib/own";
+import { overLimit, requireCupStaff, requireUser } from "@/lib/auth";
 import { resultError, type Result } from "@/lib/cup";
 import { getDb } from "@/lib/db";
 import { entries, matches, scoreReports, users } from "@/lib/db/schema";
@@ -53,7 +54,7 @@ export async function reportScore(matchId: number, _: FormState, data: FormData)
     const row = { ...said, shot: shot ?? old?.shot ?? null, createdAt: new Date() };
     await tx.insert(scoreReports).values({ matchId, userId: me.id, ...row }).onConflictDoUpdate({ target: [scoreReports.matchId, scoreReports.userId], set: row });
     const [theirs] = rival.userId ? await tx.select().from(scoreReports).where(and(eq(scoreReports.matchId, matchId), eq(scoreReports.userId, rival.userId))) : [];
-    const organisers = (await tx.select({ id: users.id }).from(users).where(eq(users.role, "organiser"))).map((u) => u.id);
+    const organisers = (await tx.select({ id: users.id }).from(users).where(inArray(users.role, ["organiser", "co_organiser"]))).map((u) => u.id);
     const desk = `/organiser/cups/${m.cupId}`;
 
     if (theirs && sameScore(said, theirs)) {
@@ -78,10 +79,11 @@ export async function reportScore(matchId: number, _: FormState, data: FormData)
 
 // The organiser picks one player's version.
 export async function acceptReport(reportId: number): Promise<FormState> {
-  await requireOrganiser();
+  const me = await requireCupStaff();
   const result = await (await getDb()).transaction(async (tx) => {
     const [r] = await tx.select({ report: scoreReports, match: matches }).from(scoreReports).innerJoin(matches, eq(matches.id, scoreReports.matchId)).where(eq(scoreReports.id, reportId));
     if (!r) return fail("That report is gone.");
+    if (await ownMatch(me, r.match.id)) return fail(OWN);
     const [entry] = await tx.select({ id: entries.id }).from(entries).where(and(eq(entries.cupId, r.match.cupId), eq(entries.userId, r.report.userId)));
     const outcome: Result = r.report.noShow ? { kind: "walkover", winner: entry?.id === r.match.homeId ? "home" : "away" }
       : { kind: "score", home: r.report.home!, away: r.report.away!, homePens: r.report.homePens, awayPens: r.report.awayPens };

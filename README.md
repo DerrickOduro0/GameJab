@@ -39,7 +39,7 @@ Both players report the score on the match page. If they agree, it's saved and t
 ## Look after the community
 
 - **Reports** (in the dashboard) lists what players have flagged. **People** is where you suspend accounts, choose moderators and make password reset links.
-- Moderators can handle reports and suspend players. They can't see phone numbers or run cups.
+- In **People**, open someone and choose a role. A moderator handles reports and suspends players. A co-organiser does that and runs cups and highlights too. Neither can see phone numbers, delete a cup, undo a draw, or change roles and settings, and a co-organiser can't decide a match they're playing in.
 - **Settings** has a blocked word list. Fill it in before you open to the public.
 - Forgot the organiser password? Stop the site, run `npm run organiser:reset`, and open the link it prints.
 

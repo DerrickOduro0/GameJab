@@ -3,7 +3,8 @@ import { and, count, eq, inArray, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { randomInt } from "node:crypto";
-import { requireOrganiser } from "@/lib/auth";
+import { OWN, ownMatch } from "@/lib/own";
+import { requireCupStaff, requireOrganiser } from "@/lib/auth";
 import { buildBracket, type Result } from "@/lib/cup";
 import { getDb, type Tx } from "@/lib/db";
 import { cups, entries, matches, settings, videos } from "@/lib/db/schema";
@@ -34,7 +35,7 @@ async function freeSlug(tx: Tx, name: string) {
 }
 
 export async function createCup(_: FormState, data: FormData): Promise<FormState> {
-  await requireOrganiser();
+  await requireCupStaff();
   const form = cupForm.safeParse(fields(data));
   if (!form.success) return firstError(form.error);
   const problem = await videoProblem(form.data.streamUrl);
@@ -46,7 +47,7 @@ export async function createCup(_: FormState, data: FormData): Promise<FormState
 }
 
 export async function updateCup(id: number, _: FormState, data: FormData): Promise<FormState> {
-  await requireOrganiser();
+  await requireCupStaff();
   const form = cupForm.safeParse(fields(data));
   if (!form.success) return firstError(form.error);
   const problem = await videoProblem(form.data.streamUrl);
@@ -64,7 +65,7 @@ export async function updateCup(id: number, _: FormState, data: FormData): Promi
 }
 
 export async function setSignups(id: number, open: boolean): Promise<FormState> {
-  await requireOrganiser();
+  await requireCupStaff();
   const changed = await (await getDb()).update(cups).set({ status: open ? "open" : "closed" })
     .where(and(eq(cups.id, id), inArray(cups.status, open ? ["draft", "closed"] : ["open"]))).returning({ id: cups.id });
   refresh();
@@ -82,7 +83,7 @@ export async function deleteCup(id: number): Promise<FormState> {
 }
 
 export async function addEntry(cupId: number, _: FormState, data: FormData): Promise<FormState> {
-  await requireOrganiser();
+  await requireCupStaff();
   const form = registerForm.safeParse(fields(data));
   if (!form.success) return firstError(form.error);
   const { gameName: name, phone } = form.data;
@@ -100,7 +101,7 @@ export async function addEntry(cupId: number, _: FormState, data: FormData): Pro
 }
 
 export async function setEntry(cupId: number, entryId: number, status: "approved" | "declined"): Promise<FormState> {
-  await requireOrganiser();
+  await requireCupStaff();
   if (status !== "approved" && status !== "declined") return fail("Unknown choice.");
   const result = await (await getDb()).transaction(async (tx) => {
     const cup = await lockCup(tx, cupId);
@@ -118,7 +119,7 @@ export async function setEntry(cupId: number, entryId: number, status: "approved
 }
 
 export async function makeDraw(cupId: number): Promise<FormState> {
-  await requireOrganiser();
+  await requireCupStaff();
   const result = await (await getDb()).transaction(async (tx) => {
     const cup = await lockCup(tx, cupId);
     if (!cup || cup.status === "live" || cup.status === "finished") return fail("The draw has already been made.");
@@ -149,7 +150,7 @@ export async function undoDraw(cupId: number): Promise<FormState> {
 }
 
 export async function setRoundTime(cupId: number, round: number, _: FormState, data: FormData): Promise<FormState> {
-  await requireOrganiser();
+  await requireCupStaff();
   const time = localTime.safeParse(data.get("playAt") ?? "");
   if (!time.success) return firstError(time.error);
   await (await getDb()).transaction(async (tx) => {
@@ -167,7 +168,7 @@ async function saveResult(cupId: number, matchId: number, result: Result | null)
 }
 
 export async function saveScore(cupId: number, matchId: number, _: FormState, data: FormData): Promise<FormState> {
-  await requireOrganiser();
+  if (await ownMatch(await requireCupStaff(), matchId)) return fail(OWN);
   const form = scoreForm.safeParse(fields(data));
   if (!form.success) return firstError(form.error);
   const { home, away, homePens, awayPens } = form.data;
@@ -176,18 +177,18 @@ export async function saveScore(cupId: number, matchId: number, _: FormState, da
 }
 
 export async function saveWalkover(cupId: number, matchId: number, winner: "home" | "away"): Promise<FormState> {
-  await requireOrganiser();
+  if (await ownMatch(await requireCupStaff(), matchId)) return fail(OWN);
   if (winner !== "home" && winner !== "away") return fail("Unknown choice.");
   return saveResult(cupId, matchId, { kind: "walkover", winner });
 }
 
 export async function clearResult(cupId: number, matchId: number): Promise<FormState> {
-  await requireOrganiser();
+  if (await ownMatch(await requireCupStaff(), matchId)) return fail(OWN);
   return saveResult(cupId, matchId, null);
 }
 
 export async function setLive(cupId: number, matchId: number, live: boolean): Promise<FormState> {
-  await requireOrganiser();
+  await requireCupStaff();
   const result = await (await getDb()).transaction(async (tx) => {
     await lockCup(tx, cupId);
     const match = (await cupMatches(tx, cupId)).find((m) => m.id === matchId);
@@ -201,7 +202,7 @@ export async function setLive(cupId: number, matchId: number, live: boolean): Pr
 }
 
 export async function saveMatchDetails(cupId: number, matchId: number, _: FormState, data: FormData): Promise<FormState> {
-  await requireOrganiser();
+  await requireCupStaff();
   const time = localTime.safeParse(data.get("playAt") ?? "");
   if (!time.success) return firstError(time.error);
   const stream = streamLink.safeParse(data.get("streamUrl") ?? "");
@@ -219,7 +220,7 @@ export async function saveMatchDetails(cupId: number, matchId: number, _: FormSt
 }
 
 export async function addVideo(_: FormState, data: FormData): Promise<FormState> {
-  await requireOrganiser();
+  await requireCupStaff();
   const form = videoForm.safeParse(fields(data));
   if (!form.success) return firstError(form.error);
   const problem = await videoProblem(form.data.url);
@@ -230,7 +231,7 @@ export async function addVideo(_: FormState, data: FormData): Promise<FormState>
 }
 
 export async function deleteVideo(id: number): Promise<FormState> {
-  await requireOrganiser();
+  await requireCupStaff();
   await (await getDb()).delete(videos).where(eq(videos.id, id));
   refresh();
   return done("Removed.");

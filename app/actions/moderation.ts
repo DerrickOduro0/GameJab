@@ -1,5 +1,5 @@
 "use server";
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { randomBytes } from "node:crypto";
 import { hashToken, requireOrganiser, requireStaff } from "@/lib/auth";
@@ -11,6 +11,8 @@ import { SITE_URL } from "@/lib/site";
 
 const refresh = () => revalidatePath("/", "layout");
 const now = () => new Date();
+const RANK = { player: 0, moderator: 1, co_organiser: 2, organiser: 3 };
+const NEWS = { moderator: ["You're a moderator now. You can remove posts and suspend players.", "/organiser/reports"], co_organiser: ["You're a co-organiser now. You can run cups from the dashboard.", "/organiser"] } as const;
 
 export async function setRemoved(kind: "post" | "comment", id: number, removed: boolean): Promise<FormState> {
   await requireStaff();
@@ -48,7 +50,7 @@ export async function ban(userId: number, _: FormState, data: FormData): Promise
   const result = await (await getDb()).transaction(async (tx) => {
     const [user] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
     if (!user) return fail("That account is gone.");
-    if (user.role === "organiser" || (user.role === "moderator" && me.role !== "organiser")) return fail("You can't ban that account.");
+    if (RANK[user.role] >= RANK[me.role] || (user.role !== "player" && me.role !== "organiser")) return fail("You can't ban that account.");
     await tx.update(users).set({ bannedUntil: days ? new Date(Date.now() + days * 86_400_000) : new Date("9999-01-01"), banReason: reason, role: "player" }).where(eq(users.id, userId));
     await tx.delete(sessions).where(eq(sessions.userId, userId));
     if (data.get("wipe") === "on") {
@@ -69,12 +71,22 @@ export async function unban(userId: number): Promise<FormState> {
   return done("They can sign in again.");
 }
 
-export async function setModerator(userId: number, on: boolean): Promise<FormState> {
+// Only the organiser gives out roles, and nobody can be made a second organiser.
+export async function setRole(userId: number, _: FormState, data: FormData): Promise<FormState> {
   await requireOrganiser();
-  const changed = await (await getDb()).update(users).set({ role: on ? "moderator" : "player" })
-    .where(and(eq(users.id, userId), or(eq(users.role, "player"), eq(users.role, "moderator")), on ? isNull(users.bannedUntil) : undefined)).returning({ id: users.id });
+  const role = String(data.get("role"));
+  if (role !== "player" && role !== "moderator" && role !== "co_organiser") return fail("Choose a role.");
+  const result = await (await getDb()).transaction(async (tx) => {
+    const [user] = await tx.select().from(users).where(eq(users.id, userId)).for("update");
+    if (!user || user.role === "organiser") return fail("That role can't be changed.");
+    if (role !== "player" && user.bannedUntil && user.bannedUntil > now()) return fail("Lift the suspension first.");
+    if (user.role === role) return done("Nothing to change.");
+    await tx.update(users).set({ role }).where(eq(users.id, userId));
+    if (role !== "player") await notify(tx, [userId], NEWS[role][0], NEWS[role][1]);
+    return done(role === "player" ? `${user.username} is a player again.` : `${user.username} is a ${role === "moderator" ? "moderator" : "co-organiser"} now.`);
+  });
   refresh();
-  return changed.length ? done(on ? "They're a moderator now." : "They're no longer a moderator.") : fail("That role can't be changed.");
+  return result;
 }
 
 // Makes a link the organiser passes on themselves. It works once, for a day.

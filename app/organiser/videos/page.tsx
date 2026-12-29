@@ -1,11 +1,11 @@
 import { addVideo, deleteVideo } from "@/app/actions/organiser";
 import Organiser from "@/components/Organiser";
 import { ActionButton, ActionForm, Field } from "@/components/ui";
-import { requireOrganiser } from "@/lib/auth";
+import { requireCupStaff } from "@/lib/auth";
 import { listVideos } from "@/lib/queries";
 
 export default async function Page() {
-  await requireOrganiser();
+  await requireCupStaff();
   const videos = await listVideos();
   return (
     <Organiser title="Highlights">

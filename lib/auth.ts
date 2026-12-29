@@ -9,7 +9,7 @@ import { checkPassword, hashPassword } from "./password";
 import { rateLimits, sessions, users, type User } from "./db/schema";
 
 const COOKIE = "gamejab_session";
-const DAYS = { player: 180, moderator: 30, organiser: 30 }; // players stay signed in, like an app
+const DAYS = { player: 180, moderator: 30, co_organiser: 30, organiser: 30 }; // players stay signed in, like an app
 export { checkPassword, hashPassword };
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
 
@@ -65,9 +65,18 @@ export async function requireStaff() {
   if (!isStaff(me)) redirect("/");
   return me;
 }
+// Runs cups: the organiser and any co-organisers.
+export const runsCups = (u: Pick<User, "role"> | null) => u?.role === "organiser" || u?.role === "co_organiser";
+export const deskFor = (u: Pick<User, "role"> | null) => (runsCups(u) ? "/organiser" : isStaff(u) ? "/organiser/reports" : null);
+export async function requireCupStaff() {
+  const me = await requireUser("/organiser");
+  if (!runsCups(me)) redirect(deskFor(me) ?? "/");
+  return me;
+}
+// The site's owner only: settings, roles, password links, and anything that wipes a cup.
 export async function requireOrganiser() {
   const me = await requireUser("/organiser");
-  if (me.role !== "organiser") redirect(me.role === "moderator" ? "/organiser/reports" : "/");
+  if (me.role !== "organiser") redirect(deskFor(me) ?? "/");
   return me;
 }
 

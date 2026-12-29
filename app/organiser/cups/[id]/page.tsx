@@ -9,7 +9,7 @@ import CupForm from "@/components/CupForm";
 import { name } from "@/components/Match";
 import Organiser from "@/components/Organiser";
 import { ActionButton, ActionForm, Field } from "@/components/ui";
-import { requireOrganiser } from "@/lib/auth";
+import { requireCupStaff } from "@/lib/auth";
 import { isBye, roundName } from "@/lib/cup";
 import { getDb } from "@/lib/db";
 import { cups, entries, matches, scoreReports, type Entry } from "@/lib/db/schema";
@@ -67,7 +67,7 @@ function MatchEditor({ m, cupId, phones, reports }: { m: MatchView; cupId: numbe
 }
 
 export default async function Page({ params }: { params: Promise<{ id: string }> }) {
-  await requireOrganiser();
+  const owner = (await requireCupStaff()).role === "organiser";
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id < 1 || id > 2_147_483_647) notFound();
   const db = await getDb();
@@ -77,6 +77,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     db.select({ id: scoreReports.id, matchId: scoreReports.matchId, entryId: entries.id, noShow: scoreReports.noShow, home: scoreReports.home, away: scoreReports.away, homePens: scoreReports.homePens, awayPens: scoreReports.awayPens, hasShot: sql<boolean>`${scoreReports.shot} is not null` })
       .from(scoreReports).innerJoin(matches, eq(matches.id, scoreReports.matchId)).leftJoin(entries, and(eq(entries.cupId, matches.cupId), eq(entries.userId, scoreReports.userId))).where(eq(matches.cupId, id)).orderBy(asc(scoreReports.id)),
     db.select().from(entries).where(eq(entries.cupId, id)).orderBy(asc(entries.createdAt), asc(entries.id)), viewCup(cup)]);
+  if (!owner) for (const e of people) e.phone = ""; // only the organiser sees phone numbers
   const drawn = cup.status === "live" || cup.status === "finished";
   const by = (s: Entry["status"]) => people.filter((e) => e.status === s);
   const [pending, approved, declined] = [by("pending"), by("approved"), by("declined")];
@@ -115,17 +116,17 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         {declined.length > 0 && <details><summary>Declined ({declined.length})</summary><ul className="people">{declined.map((e) => <EntryRow key={e.id} e={e} locked={drawn} />)}</ul></details>}
         {!drawn && <details><summary>Add a player yourself</summary><ActionForm action={addEntry.bind(null, id)} submit="Add player" reset className="grid2">
           <Field label="In-game username"><input name="gameName" required maxLength={24} /></Field>
-          <Field label="WhatsApp number" hint="Optional. With country code, like +233 24 123 4567."><input name="phone" type="tel" maxLength={24} /></Field></ActionForm></details>}
+          {owner && <Field label="WhatsApp number" hint="Optional. With country code, like +233 24 123 4567."><input name="phone" type="tel" maxLength={24} /></Field>}</ActionForm></details>}
       </div>
 
       <h2>Details</h2>
       <CupForm cup={cup} action={updateCup.bind(null, id)} submit="Save details" />
 
-      <h2>Danger zone</h2>
+      {owner && <><h2>Danger zone</h2>
       <div className="card"><div className="acts">
         {drawn && <ActionButton action={undoDraw.bind(null, id)} className="btn line" confirm="Remove the draw and all results?">Undo the draw</ActionButton>}
         <ActionButton action={deleteCup.bind(null, id)} className="btn line" confirm="Delete this cup for good?">Delete cup</ActionButton>
-      </div><p>Deleting a cup also deletes its entries and phone numbers. It can&apos;t be undone.</p></div>
+      </div><p>Deleting a cup also deletes its entries and phone numbers. It can&apos;t be undone.</p></div></>}
     </Organiser>
   );
 }

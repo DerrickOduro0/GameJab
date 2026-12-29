@@ -5,7 +5,7 @@ import { setSample } from "@/app/actions/organiser";
 import CupCard from "@/components/CupCard";
 import Organiser from "@/components/Organiser";
 import { ActionButton } from "@/components/ui";
-import { requireOrganiser } from "@/lib/auth";
+import { requireCupStaff } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { cups, entries, matches, scoreReports, users } from "@/lib/db/schema";
 
@@ -13,13 +13,13 @@ const TILES = [
   ["New cup", "Set the size, date, prize and rules", "/organiser/cups/new", "coral"],
   ["New post", "Share news, then pin it to the top", "/community/new", "sky"],
   ["Add a highlight", "A YouTube or TikTok link", "/organiser/videos", "gold"],
-  ["People", "Moderators, suspensions, password links", "/organiser/people", "mint"],
+  ["People", "Your team, suspensions, password links", "/organiser/people", "mint"],
 ] as const;
 
 export default async function Page() {
   const db = await getDb();
   if (!(await db.select({ id: users.id }).from(users).where(eq(users.role, "organiser")).limit(1)).length) redirect("/organiser/setup");
-  await requireOrganiser();
+  const me = await requireCupStaff();
   const [list, waiting, approved, unsure] = await Promise.all([
     db.select().from(cups).orderBy(desc(cups.createdAt)),
     db.select({ cupId: entries.cupId, n: count() }).from(entries).where(eq(entries.status, "pending")).groupBy(entries.cupId),
@@ -39,7 +39,7 @@ export default async function Page() {
         const wait = pending.get(cup.id), calls = disputed.get(cup.id);
         return <CupCard key={cup.id} cup={cup} players={confirmed.get(cup.id) ?? 0} href={`/organiser/cups/${cup.id}`} note={calls ? `${calls} ${calls === 1 ? "score needs" : "scores need"} you` : wait ? `${wait} waiting for you to confirm` : "Nothing waiting"} />;
       })}</ul> : <div className="card"><p>No cups yet. Create your first one, open sign-ups, and share the link.</p></div>}
-      {process.env.NODE_ENV !== "production" && <div className="card"><h3>Sample data</h3>
+      {process.env.NODE_ENV !== "production" && me.role === "organiser" && <div className="card"><h3>Sample data</h3>
         <p>Fills the site with made-up players, posts, comments and three cups, so you can try everything. Your own data is left alone. This box doesn&apos;t appear on the live site.</p>
         <div className="acts"><ActionButton action={setSample.bind(null, true)} className="btn">{hasSample ? "Start the sample again" : "Add sample data"}</ActionButton>
           {hasSample && <ActionButton action={setSample.bind(null, false)} className="btn line" confirm="Remove all sample data?">Remove sample data</ActionButton>}</div></div>}

@@ -39,7 +39,7 @@ export function TopicIcon({ topic }: { topic: Topic }) {
 }
 
 export function Role({ role }: { role: string | null }) {
-  return role && role !== "player" ? <b className={`role ${role}`}>{role === "organiser" ? "Organiser" : "Moderator"}</b> : null;
+  return role && role !== "player" ? <b className={`role ${role}`}>{role === "organiser" ? "Organiser" : role === "co_organiser" ? "Co-organiser" : "Moderator"}</b> : null;
 }
 export function Author({ name, role, look }: { name: string | null; role: string | null; look?: Look | null }) {
   if (!name) return <span>Deleted player</span>;

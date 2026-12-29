@@ -10,7 +10,7 @@ export const cupStatus = pgEnum("cup_status", ["draft", "open", "closed", "live"
 export const entryStatus = pgEnum("entry_status", ["pending", "approved", "declined"]);
 export const matchState = pgEnum("match_state", ["scheduled", "live", "done"]);
 
-export const userRole = pgEnum("user_role", ["player", "moderator", "organiser"]);
+export const userRole = pgEnum("user_role", ["player", "moderator", "co_organiser", "organiser"]);
 
 export const users = pgTable("users", {
   id: serial("id").primaryKey(),
