@@ -1,0 +1,51 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Avatar } from "@/components/Avatar";
+import { Crest } from "@/components/Crest";
+import { LiveRefresh, Share } from "@/components/Live";
+import { name } from "@/components/Match";
+import ScorePanel from "@/components/ScorePanel";
+import Thread from "@/components/Thread";
+import { Player } from "@/components/Video";
+import { roundName } from "@/lib/cup";
+import { formatWhen } from "@/lib/format";
+import { getMatch, type MatchView } from "@/lib/queries";
+
+type Props = { params: Promise<{ id: string }> };
+const load = async ({ params }: Props) => {
+  const id = Number((await params).id);
+  const found = Number.isInteger(id) && id > 0 && id < 2_147_483_648 ? await getMatch(id) : null;
+  return found && found.match.home && found.match.away ? found : null;
+};
+
+export async function generateMetadata(props: Props): Promise<Metadata> {
+  const found = await load(props);
+  return found ? { title: `${name(found.match, "home")} v ${name(found.match, "away")}`, description: `${roundName(found.match.round, found.view.rounds)} of ${found.view.cup.name}.` } : { title: "Match not found" };
+}
+
+const Side = ({ m, side }: { m: MatchView; side: "home" | "away" }) => {
+  const p = m[side]!;
+  return <span className={m.winnerId === p.id ? "won" : undefined}><Avatar name={p.name} look={p.look} size={84} />{p.username ? <Link href={`/players/${p.username}`}>{p.name}</Link> : p.name}<Crest name={p.name} look={p.look} size={26} /></span>;
+};
+
+export default async function Page(props: Props) {
+  const found = await load(props);
+  if (!found) notFound();
+  const { match: m, view } = found;
+  const stream = m.streamUrl || (m.state === "live" ? view.cup.streamUrl : "");
+  const winner = m.winnerId === m.homeId ? m.home : m.winnerId ? m.away : null;
+  return (
+    <>
+      {m.state !== "done" && <LiveRefresh seconds={m.state === "live" ? 15 : 60} />}
+      <section className="band night"><div className="in slim">
+        <p className="meta"><Link href={`/cups/${view.cup.slug}`}>{view.cup.name}</Link><span>{roundName(m.round, view.rounds)}</span></p>
+        <h1 className="tie"><Side m={m} side="home" /><b>{m.homeScore !== null ? `${m.homeScore}–${m.awayScore}` : "v"}</b><Side m={m} side="away" /></h1>
+        <p className="center">{m.state === "live" ? <b className="status live">Live</b> : m.state === "done" ? `${winner?.name} went through${m.walkover ? " by no-show" : m.homePens !== null ? `, ${m.homePens}–${m.awayPens} on penalties` : ""}.` : m.playAt ? formatWhen(m.playAt) : "Kick-off time to be set"}</p>
+        {stream && <div className="frame"><Player url={stream} title="Match stream" live={m.state !== "done"} /></div>}
+        <div className="acts">{stream && <a className="btn small line" href={stream} target="_blank" rel="noopener">Open on YouTube</a>}<Share title={`${name(m, "home")} v ${name(m, "away")}`} /></div>
+      </div></section>
+      <section className="band"><div className="in slim"><ScorePanel m={m} /><Thread target={{ kind: "match", id: m.id }} path={`/matches/${m.id}`} /></div></section>
+    </>
+  );
+}

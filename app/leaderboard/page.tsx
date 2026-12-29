@@ -1,0 +1,18 @@
+import type { Metadata } from "next";
+import Table, { Podium } from "@/components/Table";
+import { getLeaderboard } from "@/lib/queries";
+
+export const metadata: Metadata = { title: "Player table", description: "All-time results across every GameJab cup." };
+
+export default async function Page() {
+  const { table, sample } = await getLeaderboard();
+  return (
+    <section className="band page"><div className="in">
+      <h1>Player table</h1>
+      <p>Every cup added together. Titles count first, then wins, then goal difference.</p>
+      {sample && <p className="tag">Sample data</p>}
+      {table.length >= 3 && <Podium rows={table} />}
+      {table.length ? <div className="card flat"><Table rows={table} /></div> : <p className="empty">The table starts with the first result.</p>}
+    </div></section>
+  );
+}

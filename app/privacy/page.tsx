@@ -1,0 +1,17 @@
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Privacy" };
+const PARTS = [
+  ["What we keep", "Your username, a scrambled copy of your password, your in-game username, anything you write in your bio, your posts, comments and votes, and your cup entries and results. Your WhatsApp number too, if you choose to add it."],
+  ["Who sees what", "Your username, in-game username, bio, posts, comments and results are public. Your WhatsApp number is shown only to the organiser, to run cups. Your password can't be read by anyone."],
+  ["What we never ask for", "Your KONAMI ID, your eFootball User ID, or any password other than the one you make here."],
+  ["Cookies", "One cookie keeps you signed in. We don't use advertising or tracking cookies. YouTube and TikTok videos load from those companies when a video plays, under their own privacy rules."],
+  ["Connection addresses", "We briefly count sign-in and sign-up attempts by internet address, to stop abuse. The count is cleared within a few days."],
+  ["Score screenshots", "If you add one to a score report, only you, your opponent and the organiser can open it. It's deleted after two weeks. Crop out anything private first."],
+  ["Phone alerts", "If you turn them on, we keep the address your browser gives us for that device, and send alerts through your browser maker's service. Turning alerts off or signing out deletes it."],
+  ["Leaving", "You can delete your account in Settings at any time. That removes your profile, posts, comments and number. Results from cups you played stay under your in-game username."],
+];
+
+export default function Page() {
+  return <section className="band page"><div className="in slim"><h1>Privacy</h1><ol className="how">{PARTS.map(([t, d]) => <li key={t}><h3>{t}</h3><p>{d}</p></li>)}</ol></div></section>;
+}

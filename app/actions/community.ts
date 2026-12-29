@@ -1,0 +1,157 @@
+"use server";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { isStaff, overLimit, requireUser, type Me } from "@/lib/auth";
+import { getDb, type Tx } from "@/lib/db";
+import { blocks, comments, cups, matches, notifications, posts, reports, users, votes } from "@/lib/db/schema";
+import { commentBody, done, fail, fields, firstError, postForm, REASONS, type FormState } from "@/lib/forms";
+import { notify } from "@/lib/notify";
+import { getSettings } from "@/lib/queries";
+import { isNew, textProblem } from "@/lib/safety";
+import { videoProblem } from "@/lib/video-check";
+
+const refresh = () => revalidatePath("/", "layout");
+export type Target = { kind: "post" | "cup" | "match"; id: number };
+const isId = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0 && n < 2_147_483_648;
+
+const problem = async (text: string, me: Me) => textProblem(text, me, (await getSettings()).blockedWords);
+
+export async function createPost(_: FormState, data: FormData): Promise<FormState> {
+  const me = await requireUser("/community/new");
+  const form = postForm.safeParse(fields(data));
+  if (!form.success) return firstError(form.error);
+  const bad = (await problem(`${form.data.title}\n${form.data.body}`, me)) ?? (await videoProblem(form.data.videoUrl));
+  if (bad) return fail(bad);
+  if (!isStaff(me) && (await overLimit(`post:${me.id}`, isNew(me) ? 3 : 8, 60))) return fail("You're posting quickly. Try again in an hour.");
+  const [post] = await (await getDb()).insert(posts).values({ ...form.data, authorId: me.id }).returning({ id: posts.id });
+  refresh();
+  redirect(`/community/${post.id}`);
+}
+
+export async function editPost(id: number, _: FormState, data: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const form = postForm.safeParse(fields(data));
+  if (!form.success) return firstError(form.error);
+  const bad = (await problem(`${form.data.title}\n${form.data.body}`, me)) ?? (await videoProblem(form.data.videoUrl));
+  if (bad) return fail(bad);
+  if (!isId(id)) return fail("That post is gone.");
+  const changed = await (await getDb()).update(posts).set({ ...form.data, editedAt: new Date() })
+    .where(and(eq(posts.id, id), eq(posts.authorId, me.id), isNull(posts.removedAt), eq(posts.locked, false))).returning({ id: posts.id });
+  if (!changed.length) return fail("This post can't be edited.");
+  refresh();
+  redirect(`/community/${id}`);
+}
+
+export async function deletePost(id: number): Promise<FormState> {
+  const me = await requireUser();
+  if (isId(id)) await (await getDb()).delete(posts).where(and(eq(posts.id, id), eq(posts.authorId, me.id)));
+  refresh();
+  redirect("/community");
+}
+
+// Finds what is being discussed, and refuses anything closed, hidden or missing.
+async function openTarget(tx: Tx, { kind, id }: Target) {
+  if (kind === "post") {
+    const [p] = await tx.select().from(posts).where(and(eq(posts.id, id), isNull(posts.removedAt)));
+    return p && { locked: p.locked, authorId: p.authorId, href: `/community/${id}`, title: p.title };
+  }
+  if (kind === "cup") {
+    const [c] = await tx.select().from(cups).where(eq(cups.id, id));
+    return c && c.status !== "draft" ? { locked: false, authorId: null, href: `/cups/${c.slug}`, title: c.name } : undefined;
+  }
+  const [m] = await tx.select({ id: matches.id }).from(matches).where(eq(matches.id, id));
+  return m && { locked: false, authorId: null, href: `/matches/${id}`, title: "a match" };
+}
+
+export async function addComment(target: Target, parentId: number | null, _: FormState, data: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const body = commentBody.safeParse(data.get("body") ?? "");
+  if (!body.success) return firstError(body.error);
+  if (!isId(target?.id) || !["post", "cup", "match"].includes(target.kind) || (parentId !== null && !isId(parentId))) return fail("That discussion is gone.");
+  const bad = await problem(body.data, me);
+  if (bad) return fail(bad);
+  if (!isStaff(me) && (await overLimit(`comment:${me.id}`, isNew(me) ? 10 : 30, 10))) return fail("You're commenting quickly. Take a short break.");
+  const column = { post: comments.postId, cup: comments.cupId, match: comments.matchId }[target.kind];
+  const result = await (await getDb()).transaction(async (tx) => {
+    const about = await openTarget(tx, target);
+    if (!about) return fail("That discussion is gone.");
+    if (about.locked && !isStaff(me)) return fail("This discussion is locked.");
+    let parentAuthor: number | null = null;
+    if (parentId !== null) {
+      const [parent] = await tx.select().from(comments).where(and(eq(comments.id, parentId), eq(column, target.id), isNull(comments.removedAt)));
+      if (!parent) return fail("That comment is gone.");
+      parentAuthor = parent.authorId;
+    }
+    const [row] = await tx.insert(comments).values({
+      authorId: me.id, body: body.data, parentId,
+      postId: target.kind === "post" ? target.id : null, cupId: target.kind === "cup" ? target.id : null, matchId: target.kind === "match" ? target.id : null,
+    }).returning({ id: comments.id });
+    const deaf = new Set([me.id, ...(await tx.select({ id: blocks.userId }).from(blocks).where(eq(blocks.blockedId, me.id))).map((b) => b.id)]);
+    const href = `${about.href}#c${row.id}`;
+    if (parentAuthor && !deaf.has(parentAuthor)) await notify(tx, [parentAuthor], `${me.username} replied to your comment.`, href, "social");
+    if (about.authorId && about.authorId !== parentAuthor && !deaf.has(about.authorId)) await notify(tx, [about.authorId], `${me.username} commented on “${about.title}”.`, href, "social");
+    return done("Posted.");
+  });
+  refresh();
+  return result;
+}
+
+export async function deleteComment(id: number): Promise<FormState> {
+  const me = await requireUser();
+  if (isId(id)) await (await getDb()).update(comments).set({ body: "", removedAt: new Date() }).where(and(eq(comments.id, id), eq(comments.authorId, me.id)));
+  refresh();
+  return done("Deleted.");
+}
+
+export async function vote(kind: "post" | "comment", id: number): Promise<FormState> {
+  const me = await requireUser();
+  if (!isId(id) || (kind !== "post" && kind !== "comment")) return fail("That's gone.");
+  if (await overLimit(`vote:${me.id}`, 120, 10)) return fail("Slow down a little.");
+  const [table, column] = kind === "post" ? [posts, votes.postId] as const : [comments, votes.commentId] as const;
+  await (await getDb()).transaction(async (tx) => {
+    // Locking the row keeps the total right when many people vote at once.
+    const [row] = await tx.select({ id: table.id }).from(table).where(and(eq(table.id, id), isNull(table.removedAt))).for("update");
+    if (!row) return;
+    const gone = await tx.delete(votes).where(and(eq(column, id), eq(votes.userId, me.id))).returning({ id: votes.id });
+    if (!gone.length) await tx.insert(votes).values(kind === "post" ? { userId: me.id, postId: id } : { userId: me.id, commentId: id });
+    await tx.update(table).set({ score: sql`${table.score} + ${gone.length ? -1 : 1}` }).where(eq(table.id, id));
+  });
+  refresh();
+  return done("");
+}
+
+export async function report(kind: "post" | "comment" | "user", id: number, _: FormState, data: FormData): Promise<FormState> {
+  const me = await requireUser();
+  const reason = REASONS.find((r) => r === data.get("reason"));
+  if (!reason) return fail("Choose a reason.");
+  if (!isId(id) || !["post", "comment", "user"].includes(kind)) return fail("That's gone.");
+  if (await overLimit(`report:${me.id}`, 20, 60)) return fail("That's a lot of reports. Try again in an hour.");
+  const db = await getDb();
+  const [table, column, value] = kind === "post" ? [posts, reports.postId, { postId: id }] as const
+    : kind === "comment" ? [comments, reports.commentId, { commentId: id }] as const : [users, reports.userId, { userId: id }] as const;
+  if (!(await db.select({ id: table.id }).from(table).where(eq(table.id, id))).length) return fail("That's gone.");
+  const [open] = await db.select({ id: reports.id }).from(reports).where(and(eq(column, id), eq(reports.reporterId, me.id), isNull(reports.resolvedAt)));
+  if (!open) await db.insert(reports).values({ ...value, reporterId: me.id, reason });
+  refresh();
+  return done("Thanks. A moderator will take a look.");
+}
+
+export async function setBlock(userId: number, on: boolean): Promise<FormState> {
+  const me = await requireUser();
+  if (!isId(userId) || userId === me.id) return fail("You can't block that account.");
+  const db = await getDb();
+  if (on) {
+    if (!(await db.select({ id: users.id }).from(users).where(eq(users.id, userId))).length) return fail("That account is gone.");
+    await db.insert(blocks).values({ userId: me.id, blockedId: userId }).onConflictDoNothing();
+  } else await db.delete(blocks).where(and(eq(blocks.userId, me.id), eq(blocks.blockedId, userId)));
+  refresh();
+  return done(on ? "Blocked. You won't see their posts or comments." : "Unblocked.");
+}
+
+export async function markAllRead(): Promise<FormState> {
+  const me = await requireUser();
+  await (await getDb()).update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, me.id), isNull(notifications.readAt)));
+  refresh();
+  return done("");
+}

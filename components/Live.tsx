@@ -1,0 +1,49 @@
+"use client";
+import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
+
+// Asks the server for fresh scores while the page is on screen.
+export function LiveRefresh({ seconds }: { seconds: number }) {
+  const router = useRouter();
+  useEffect(() => {
+    const check = () => { if (document.visibilityState === "visible") router.refresh(); };
+    const timer = setInterval(check, seconds * 1000);
+    document.addEventListener("visibilitychange", check);
+    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", check); };
+  }, [router, seconds]);
+  return null;
+}
+
+export function Countdown({ to }: { to: string }) {
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const left = now === null ? null : Math.floor((new Date(to).getTime() - now) / 1000);
+  if (left !== null && left <= 0) return <p className="count-late">Kick-off is due</p>;
+  const parts = left === null ? ["–", "–", "–", "–"]
+    : [Math.floor(left / 86400), Math.floor(left / 3600) % 24, Math.floor(left / 60) % 60, left % 60];
+  return (
+    <dl className="count" role="timer" aria-label="Time to kick-off">
+      {["days", "hrs", "min", "sec"].map((unit, i) => <div key={unit}><dd>{String(parts[i]).padStart(2, "0")}</dd><dt>{unit}</dt></div>)}
+    </dl>
+  );
+}
+
+export function Share({ title }: { title: string }) {
+  const [note, setNote] = useState("Share");
+  return (
+    <button type="button" className="btn ghost" onClick={async () => {
+      const url = location.href.split("#")[0];
+      try {
+        if (navigator.share) return await navigator.share({ title, url });
+        await navigator.clipboard.writeText(url);
+        setNote("Link copied");
+        setTimeout(() => setNote("Share"), 2500);
+      } catch {}
+    }}>{note}</button>
+  );
+}

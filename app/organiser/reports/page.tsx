@@ -1,0 +1,40 @@
+import { desc, eq, isNull } from "drizzle-orm";
+import Link from "next/link";
+import { resolveReport, setRemoved } from "@/app/actions/moderation";
+import { Ago } from "@/components/Bits";
+import Organiser from "@/components/Organiser";
+import { ActionButton } from "@/components/ui";
+import { requireStaff } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import { comments, posts, reports, users } from "@/lib/db/schema";
+
+export default async function Page() {
+  await requireStaff();
+  const db = await getDb();
+  const list = await db.select({ report: reports, post: posts, comment: comments }).from(reports)
+    .leftJoin(posts, eq(posts.id, reports.postId)).leftJoin(comments, eq(comments.id, reports.commentId)).where(isNull(reports.resolvedAt)).orderBy(desc(reports.createdAt)).limit(100);
+  const names = new Map((await db.select({ id: users.id, username: users.username }).from(users)).map((u) => [u.id, u.username]));
+  return (
+    <Organiser title="Reports">
+      {!list.length && <p className="empty">Nothing to look at. Reports from players show up here.</p>}
+      {list.map(({ report: r, post, comment }) => {
+        const about = names.get(r.userId ?? post?.authorId ?? comment?.authorId ?? 0);
+        const href = post ? `/community/${post.id}` : comment ? `${comment.postId ? `/community/${comment.postId}` : comment.matchId ? `/matches/${comment.matchId}` : "/cups"}#c${comment.id}` : `/players/${about}`;
+        return (
+          <div className="card" key={r.id}>
+            <h3>{r.reason}</h3>
+            <p className="meta"><span>{post ? "Post" : comment ? "Comment" : "Profile"} by {about ? <Link href={`/players/${about}`}>{about}</Link> : "a deleted player"}</span><span>Reported by {names.get(r.reporterId ?? 0) ?? "a deleted player"}</span><Ago date={r.createdAt} /></p>
+            {(post || comment) && <blockquote>{post ? `${post.title}\n${post.body}`.slice(0, 600) : comment!.body}</blockquote>}
+            <div className="acts">
+              <Link className="btn small line" href={href}>Open</Link>
+              {post && <ActionButton action={setRemoved.bind(null, "post", post.id, true)} confirm="Tap to remove">Remove post</ActionButton>}
+              {comment && <ActionButton action={setRemoved.bind(null, "comment", comment.id, true)} confirm="Tap to remove">Remove comment</ActionButton>}
+              {about && <Link className="btn small line" href={`/organiser/people?q=${about}`}>Manage player</Link>}
+              <ActionButton className="btn small line" action={resolveReport.bind(null, r.id)}>No action needed</ActionButton>
+            </div>
+          </div>
+        );
+      })}
+    </Organiser>
+  );
+}

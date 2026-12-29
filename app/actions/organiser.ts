@@ -1,0 +1,255 @@
+"use server";
+import { and, count, eq, inArray, ne } from "drizzle-orm";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { randomInt } from "node:crypto";
+import { requireOrganiser } from "@/lib/auth";
+import { buildBracket, type Result } from "@/lib/cup";
+import { getDb, type Tx } from "@/lib/db";
+import { cups, entries, matches, settings, videos } from "@/lib/db/schema";
+import { cupForm, done, fail, fields, firstError, localTime, registerForm, scoreForm, settingsForm, streamLink, videoForm, type FormState } from "@/lib/forms";
+import { formatWhen } from "@/lib/format";
+import { notify } from "@/lib/notify";
+import { cupMatches, lockCup, recordResult, tellPlayers } from "@/lib/results";
+import { clearSample, fillSample } from "@/lib/sample";
+import { videoProblem } from "@/lib/video-check";
+
+const refresh = () => revalidatePath("/", "layout");
+
+function shuffle<T>(list: T[]): T[] {
+  const out = [...list];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+async function freeSlug(tx: Tx, name: string) {
+  const base = name.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "cup";
+  for (let n = 1; ; n++) {
+    const slug = n === 1 ? base : `${base}-${n}`;
+    if (!(await tx.select({ id: cups.id }).from(cups).where(eq(cups.slug, slug))).length) return slug;
+  }
+}
+
+export async function createCup(_: FormState, data: FormData): Promise<FormState> {
+  await requireOrganiser();
+  const form = cupForm.safeParse(fields(data));
+  if (!form.success) return firstError(form.error);
+  const problem = await videoProblem(form.data.streamUrl);
+  if (problem) return fail(problem);
+  const id = await (await getDb()).transaction(async (tx) =>
+    (await tx.insert(cups).values({ ...form.data, slug: await freeSlug(tx, form.data.name) }).returning({ id: cups.id }))[0].id);
+  refresh();
+  redirect(`/organiser/cups/${id}`);
+}
+
+export async function updateCup(id: number, _: FormState, data: FormData): Promise<FormState> {
+  await requireOrganiser();
+  const form = cupForm.safeParse(fields(data));
+  if (!form.success) return firstError(form.error);
+  const problem = await videoProblem(form.data.streamUrl);
+  if (problem) return fail(problem);
+  const result = await (await getDb()).transaction(async (tx) => {
+    const cup = await lockCup(tx, id);
+    if (!cup) return fail("That cup no longer exists.");
+    const [{ n }] = await tx.select({ n: count() }).from(entries).where(and(eq(entries.cupId, id), ne(entries.status, "declined")));
+    if (form.data.capacity < n) return fail(`There are already ${n} entries, so the cup can't be smaller than that.`);
+    await tx.update(cups).set(form.data).where(eq(cups.id, id));
+    return done("Details saved.");
+  });
+  refresh();
+  return result;
+}
+
+export async function setSignups(id: number, open: boolean): Promise<FormState> {
+  await requireOrganiser();
+  const changed = await (await getDb()).update(cups).set({ status: open ? "open" : "closed" })
+    .where(and(eq(cups.id, id), inArray(cups.status, open ? ["draft", "closed"] : ["open"]))).returning({ id: cups.id });
+  refresh();
+  return changed.length ? done(open ? "Sign-ups are open." : "Sign-ups are closed.") : fail("This cup has already moved on. Reload the page.");
+}
+
+export async function deleteCup(id: number): Promise<FormState> {
+  await requireOrganiser();
+  await (await getDb()).transaction(async (tx) => {
+    await tx.delete(matches).where(eq(matches.cupId, id));
+    await tx.delete(cups).where(eq(cups.id, id));
+  });
+  refresh();
+  redirect("/organiser");
+}
+
+export async function addEntry(cupId: number, _: FormState, data: FormData): Promise<FormState> {
+  await requireOrganiser();
+  const form = registerForm.safeParse(fields(data));
+  if (!form.success) return firstError(form.error);
+  const { gameName: name, phone } = form.data;
+  const result = await (await getDb()).transaction(async (tx) => {
+    const cup = await lockCup(tx, cupId);
+    if (!cup || cup.status === "live" || cup.status === "finished") return fail("The draw has been made, so players can't be added.");
+    const [{ n }] = await tx.select({ n: count() }).from(entries).where(and(eq(entries.cupId, cupId), ne(entries.status, "declined")));
+    if (n >= cup.capacity) return fail("The cup is full.");
+    const added = await tx.insert(entries).values({ cupId, name, nameKey: name.toLowerCase(), phone, status: "approved" })
+      .onConflictDoNothing().returning({ id: entries.id });
+    return added.length ? done(`${name} added.`) : fail("That username is already in this cup.");
+  });
+  refresh();
+  return result;
+}
+
+export async function setEntry(cupId: number, entryId: number, status: "approved" | "declined"): Promise<FormState> {
+  await requireOrganiser();
+  if (status !== "approved" && status !== "declined") return fail("Unknown choice.");
+  const result = await (await getDb()).transaction(async (tx) => {
+    const cup = await lockCup(tx, cupId);
+    if (!cup || cup.status === "live" || cup.status === "finished") return fail("The draw has been made, so entries are locked.");
+    if (status === "approved") {
+      const [{ n }] = await tx.select({ n: count() }).from(entries).where(and(eq(entries.cupId, cupId), eq(entries.status, "approved"), ne(entries.id, entryId)));
+      if (n >= cup.capacity) return fail("Every place is taken.");
+    }
+    const [entry] = await tx.update(entries).set({ status }).where(and(eq(entries.id, entryId), eq(entries.cupId, cupId))).returning({ userId: entries.userId });
+    await notify(tx, [entry?.userId], status === "approved" ? `You're in. Your place in ${cup.name} is confirmed.` : `Your entry for ${cup.name} wasn't accepted.`, `/cups/${cup.slug}`);
+    return done(status === "approved" ? "Player confirmed." : "Entry declined.");
+  });
+  refresh();
+  return result;
+}
+
+export async function makeDraw(cupId: number): Promise<FormState> {
+  await requireOrganiser();
+  const result = await (await getDb()).transaction(async (tx) => {
+    const cup = await lockCup(tx, cupId);
+    if (!cup || cup.status === "live" || cup.status === "finished") return fail("The draw has already been made.");
+    const players = await tx.select({ id: entries.id, userId: entries.userId }).from(entries).where(and(eq(entries.cupId, cupId), eq(entries.status, "approved")));
+    if (players.length < 2) return fail("Confirm at least two players first.");
+    await tx.insert(matches).values(buildBracket(shuffle(players.map((p) => p.id))).map(({ id: _, ...m }) => ({
+      ...m, cupId, playAt: m.round === 0 ? cup.startsAt : null,
+    })));
+    await tx.update(cups).set({ status: "live" }).where(eq(cups.id, cupId));
+    await notify(tx, players.map((p) => p.userId), `The draw for ${cup.name} is out. See who you play first.`, `/cups/${cup.slug}`);
+    return done("The draw is made and the bracket is live.");
+  });
+  refresh();
+  return result;
+}
+
+export async function undoDraw(cupId: number): Promise<FormState> {
+  await requireOrganiser();
+  const result = await (await getDb()).transaction(async (tx) => {
+    const cup = await lockCup(tx, cupId);
+    if (!cup || (cup.status !== "live" && cup.status !== "finished")) return fail("There is no draw to undo.");
+    await tx.delete(matches).where(eq(matches.cupId, cupId));
+    await tx.update(cups).set({ status: "closed" }).where(eq(cups.id, cupId));
+    return done("The draw and its results were removed.");
+  });
+  refresh();
+  return result;
+}
+
+export async function setRoundTime(cupId: number, round: number, _: FormState, data: FormData): Promise<FormState> {
+  await requireOrganiser();
+  const time = localTime.safeParse(data.get("playAt") ?? "");
+  if (!time.success) return firstError(time.error);
+  await (await getDb()).transaction(async (tx) => {
+    const changed = await tx.update(matches).set({ playAt: time.data, remindedAt: null }).where(and(eq(matches.cupId, cupId), eq(matches.round, round), ne(matches.state, "done"))).returning();
+    if (time.data) for (const m of changed) await tellPlayers(tx, m, (rival) => `Your match against ${rival} kicks off ${formatWhen(time.data!)}.`);
+  });
+  refresh();
+  return done(time.data ? "Kick-off set for the round." : "Kick-off removed.");
+}
+
+async function saveResult(cupId: number, matchId: number, result: Result | null): Promise<FormState> {
+  const outcome = await (await getDb()).transaction((tx) => recordResult(tx, cupId, matchId, result));
+  refresh();
+  return outcome;
+}
+
+export async function saveScore(cupId: number, matchId: number, _: FormState, data: FormData): Promise<FormState> {
+  await requireOrganiser();
+  const form = scoreForm.safeParse(fields(data));
+  if (!form.success) return firstError(form.error);
+  const { home, away, homePens, awayPens } = form.data;
+  if (home === null || away === null) return fail("Enter both scores.");
+  return saveResult(cupId, matchId, { kind: "score", home, away, homePens, awayPens });
+}
+
+export async function saveWalkover(cupId: number, matchId: number, winner: "home" | "away"): Promise<FormState> {
+  await requireOrganiser();
+  if (winner !== "home" && winner !== "away") return fail("Unknown choice.");
+  return saveResult(cupId, matchId, { kind: "walkover", winner });
+}
+
+export async function clearResult(cupId: number, matchId: number): Promise<FormState> {
+  await requireOrganiser();
+  return saveResult(cupId, matchId, null);
+}
+
+export async function setLive(cupId: number, matchId: number, live: boolean): Promise<FormState> {
+  await requireOrganiser();
+  const result = await (await getDb()).transaction(async (tx) => {
+    await lockCup(tx, cupId);
+    const match = (await cupMatches(tx, cupId)).find((m) => m.id === matchId);
+    if (!match || match.homeId === null || match.awayId === null || match.state === "done") return fail("Only an unplayed match with both players can go live.");
+    await tx.update(matches).set({ state: live ? "live" : "scheduled" }).where(eq(matches.id, matchId));
+    if (live) await tellPlayers(tx, match, (rival) => `Your match against ${rival} is live now.`);
+    return done(live ? "The match is live on the site." : "The match is no longer live.");
+  });
+  refresh();
+  return result;
+}
+
+export async function saveMatchDetails(cupId: number, matchId: number, _: FormState, data: FormData): Promise<FormState> {
+  await requireOrganiser();
+  const time = localTime.safeParse(data.get("playAt") ?? "");
+  if (!time.success) return firstError(time.error);
+  const stream = streamLink.safeParse(data.get("streamUrl") ?? "");
+  if (!stream.success) return firstError(stream.error);
+  const problem = await videoProblem(stream.data);
+  if (problem) return fail(problem);
+  await (await getDb()).transaction(async (tx) => {
+    const [before] = await tx.select().from(matches).where(and(eq(matches.id, matchId), eq(matches.cupId, cupId))).for("update");
+    if (!before) return;
+    await tx.update(matches).set({ playAt: time.data, streamUrl: stream.data, ...(time.data?.getTime() === before.playAt?.getTime() ? {} : { remindedAt: null }) }).where(eq(matches.id, matchId));
+    if (time.data && before.state !== "done" && time.data.getTime() !== before.playAt?.getTime()) await tellPlayers(tx, before, (rival) => `Your match against ${rival} kicks off ${formatWhen(time.data!)}.`);
+  });
+  refresh();
+  return done("Match details saved.");
+}
+
+export async function addVideo(_: FormState, data: FormData): Promise<FormState> {
+  await requireOrganiser();
+  const form = videoForm.safeParse(fields(data));
+  if (!form.success) return firstError(form.error);
+  const problem = await videoProblem(form.data.url);
+  if (problem) return fail(problem);
+  await (await getDb()).insert(videos).values(form.data);
+  refresh();
+  return done("Added to highlights.");
+}
+
+export async function deleteVideo(id: number): Promise<FormState> {
+  await requireOrganiser();
+  await (await getDb()).delete(videos).where(eq(videos.id, id));
+  refresh();
+  return done("Removed.");
+}
+
+export async function saveSettings(_: FormState, data: FormData): Promise<FormState> {
+  await requireOrganiser();
+  const form = settingsForm.safeParse(fields(data));
+  if (!form.success) return firstError(form.error);
+  await (await getDb()).insert(settings).values({ id: 1, ...form.data }).onConflictDoUpdate({ target: settings.id, set: form.data });
+  refresh();
+  return done("Settings saved.");
+}
+
+// Sample data is for your own computer only, so made-up people never appear on the live site.
+export async function setSample(on: boolean): Promise<FormState> {
+  await requireOrganiser();
+  if (process.env.NODE_ENV === "production") return fail("Sample data only works on your own computer.");
+  await (await getDb()).transaction((tx) => (on ? fillSample(tx) : clearSample(tx)));
+  refresh();
+  return done(on ? "Sample data added." : "Sample data removed.");
+}

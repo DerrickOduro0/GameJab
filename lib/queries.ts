@@ -1,0 +1,143 @@
+import "server-only";
+import { and, asc, count, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { cache } from "react";
+import { getDb } from "./db";
+import { defaultLook, type Look } from "./look";
+import { cups, entries, matches, posts, settings, users, videos, type Cup, type Match, type Settings } from "./db/schema";
+
+// Public reads. Nothing here selects a phone number.
+// `username` is set when the player has a GameJab account.
+export type Player = { id: number; name: string; username: string | null; look: Look | null };
+
+// Someone with an account keeps the same look everywhere, even if their in-game name differs.
+const lookFor = (username: string | null, look: Look | null) => look ?? (username ? defaultLook(username) : null);
+export type MatchView = Omit<Match, "cupId"> & { home: Player | null; away: Player | null };
+export type CupView = { cup: Cup; players: Player[]; matches: MatchView[]; rounds: number; champion: Player | null };
+
+export const getSettings = cache(async (): Promise<Settings> => {
+  const [row] = await (await getDb()).select().from(settings);
+  return row ?? { id: 1, youtubeUrl: "", tiktokUrl: "", whatsappUrl: "", blockedWords: "" };
+});
+
+export async function viewCup(cup: Cup): Promise<CupView> {
+  const db = await getDb();
+  const [people, rows] = await Promise.all([
+    db.select({ id: entries.id, name: entries.name, username: users.username, look: users.look }).from(entries).leftJoin(users, eq(users.id, entries.userId))
+      .where(and(eq(entries.cupId, cup.id), eq(entries.status, "approved"))).orderBy(asc(entries.createdAt), asc(entries.id)),
+    db.select().from(matches).where(eq(matches.cupId, cup.id)).orderBy(asc(matches.round), asc(matches.slot)),
+  ]);
+  const players = people.map((p) => ({ ...p, look: lookFor(p.username, p.look) }));
+  const byId = new Map(players.map((p) => [p.id, p]));
+  const find = (id: number | null) => (id === null ? null : (byId.get(id) ?? null));
+  const list = rows.map(({ cupId: _, ...m }) => ({ ...m, home: find(m.homeId), away: find(m.awayId) }));
+  const final = list.at(-1);
+  return { cup, players, matches: list, rounds: final ? final.round + 1 : 0, champion: find(final?.winnerId ?? null) };
+}
+
+export const getCup = cache(async (slug: string) => {
+  const [cup] = await (await getDb()).select().from(cups).where(and(eq(cups.slug, slug), ne(cups.status, "draft")));
+  return cup ? viewCup(cup) : null;
+});
+
+export const listCups = cache(async () => {
+  const db = await getDb();
+  const [rows, counts, finals] = await Promise.all([
+    db.select().from(cups).where(ne(cups.status, "draft")).orderBy(desc(cups.createdAt)),
+    db.select({ cupId: entries.cupId, n: count() }).from(entries).where(eq(entries.status, "approved")).groupBy(entries.cupId),
+    db.select({ cupId: matches.cupId, round: matches.round, name: entries.name }).from(matches)
+      .innerJoin(cups, and(eq(cups.id, matches.cupId), eq(cups.status, "finished")))
+      .innerJoin(entries, eq(entries.id, matches.winnerId)).orderBy(asc(matches.round)),
+  ]);
+  const players = new Map(counts.map((c) => [c.cupId, c.n]));
+  const champions = new Map(finals.map((f) => [f.cupId, f.name])); // the last round wins
+  return rows.map((cup) => ({ cup, players: players.get(cup.id) ?? 0, champion: champions.get(cup.id) ?? null }));
+});
+
+const PRIORITY = { live: 0, open: 1, closed: 2, finished: 3, draft: 4 };
+
+// The cup the home page is about: a real one before a sample, a live one first.
+export const getFeaturedCup = cache(async () => {
+  const all = await listCups();
+  const [top] = all.map((x) => x.cup).sort((a, b) =>
+    Number(a.sample) - Number(b.sample) || PRIORITY[a.status] - PRIORITY[b.status] || b.createdAt.getTime() - a.createdAt.getTime());
+  return top ? viewCup(top) : null;
+});
+
+export const listVideos = cache(async (limit = 60) =>
+  (await getDb()).select().from(videos).orderBy(desc(videos.createdAt), desc(videos.id)).limit(limit));
+
+export type Standing = { name: string; username: string | null; look: Look | null; cups: number; titles: number; played: number; won: number; lost: number; scored: number; conceded: number };
+
+export const getLeaderboard = cache(async (): Promise<{ sample: boolean; table: Standing[] }> => {
+  const db = await getDb();
+  const shown = await db.select({ id: cups.id, status: cups.status, sample: cups.sample }).from(cups).where(inArray(cups.status, ["live", "finished"]));
+  const real = shown.filter((c) => !c.sample);
+  const used = real.length ? real : shown;
+  if (!used.length) return { sample: false, table: [] };
+  const ids = used.map((c) => c.id);
+  const [people, games] = await Promise.all([
+    db.select({ id: entries.id, userId: entries.userId, nameKey: entries.nameKey, username: users.username, look: users.look, name: entries.name, cupId: entries.cupId })
+      .from(entries).leftJoin(users, eq(users.id, entries.userId))
+      .where(and(inArray(entries.cupId, ids), eq(entries.status, "approved"))).orderBy(asc(entries.id)),
+    db.select().from(matches).where(inArray(matches.cupId, ids)).orderBy(asc(matches.round)),
+  ]);
+  const table = new Map<string, Standing>();
+  const byEntry = new Map<number, Standing>();
+  for (const p of people) {
+    const key = p.userId ? `user ${p.userId}` : `name ${p.nameKey}`;
+    const s = table.get(key) ?? { name: p.name, username: p.username, look: lookFor(p.username, p.look), cups: 0, titles: 0, played: 0, won: 0, lost: 0, scored: 0, conceded: 0 };
+    s.name = p.name; // the newest name they played under
+    s.cups++;
+    table.set(key, s);
+    byEntry.set(p.id, s);
+  }
+  for (const m of games) {
+    const home = byEntry.get(m.homeId ?? 0);
+    const away = byEntry.get(m.awayId ?? 0);
+    if (m.state !== "done" || !home || !away) continue; // a bye is not a match played
+    const [w, l] = m.winnerId === m.homeId ? [home, away] : [away, home];
+    home.played++; away.played++; w.won++; l.lost++;
+    home.scored += m.homeScore ?? 0; home.conceded += m.awayScore ?? 0;
+    away.scored += m.awayScore ?? 0; away.conceded += m.homeScore ?? 0;
+  }
+  for (const c of used.filter((x) => x.status === "finished")) {
+    const winner = byEntry.get(games.findLast((m) => m.cupId === c.id)?.winnerId ?? 0);
+    if (winner) winner.titles++;
+  }
+  const rows = [...table.values()].filter((s) => s.played > 0).sort((a, b) =>
+    b.titles - a.titles || b.won - a.won || (b.scored - b.conceded) - (a.scored - a.conceded) || b.scored - a.scored || a.name.localeCompare(b.name));
+  return { sample: !real.length, table: rows };
+});
+
+export const getMatch = cache(async (id: number) => {
+  const db = await getDb();
+  const [row] = await db.select({ cup: cups }).from(matches).innerJoin(cups, eq(cups.id, matches.cupId)).where(eq(matches.id, id));
+  if (!row) return null;
+  const view = await viewCup(row.cup);
+  const match = view.matches.find((m) => m.id === id);
+  return match ? { view, match } : null;
+});
+
+export type ScoreCard = { match: MatchView; cup: string; rounds: number };
+
+// The strip along the top of the home page: live first, then what's next, then the latest results.
+export const getScores = cache(async (): Promise<ScoreCard[]> => {
+  const all = await listCups();
+  const real = all.filter((c) => !c.cup.sample);
+  const views = await Promise.all((real.some((c) => c.cup.status === "live" || c.cup.status === "finished") ? real : all)
+    .filter((c) => c.cup.status === "live" || c.cup.status === "finished").slice(0, 3).map((c) => viewCup(c.cup)));
+  const cards = views.flatMap((v) => v.matches.filter((m) => m.home && m.away).map((match) => ({ match, cup: v.cup.name, rounds: v.rounds })));
+  const rank = { live: 0, scheduled: 1, done: 2 };
+  const time = (c: ScoreCard) => c.match.playAt?.getTime() ?? 0;
+  return cards.sort((a, b) => rank[a.match.state] - rank[b.match.state] || (a.match.state === "done" ? time(b) - time(a) : time(a) - time(b))).slice(0, 14);
+});
+
+export const getPulse = cache(async () => {
+  const db = await getDb();
+  const [[people], [played], [talk]] = await Promise.all([
+    db.select({ n: count() }).from(users),
+    db.select({ n: count(), goals: sql<number>`coalesce(sum(${matches.homeScore} + ${matches.awayScore}), 0)::int` }).from(matches).where(and(eq(matches.state, "done"), eq(matches.walkover, false))),
+    db.select({ n: count() }).from(posts).where(isNull(posts.removedAt)),
+  ]);
+  return { players: people.n, matches: played.n, goals: played.goals, posts: talk.n };
+});

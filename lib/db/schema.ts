@@ -1,0 +1,216 @@
+import { sql } from "drizzle-orm";
+import type { Look } from "../look";
+import { boolean, check, customType, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
+
+const when = (name: string) => timestamp(name, { withTimezone: true });
+const bytes = customType<{ data: Uint8Array }>({ dataType: () => "bytea" });
+const createdAt = () => when("created_at").notNull().defaultNow();
+
+export const cupStatus = pgEnum("cup_status", ["draft", "open", "closed", "live", "finished"]);
+export const entryStatus = pgEnum("entry_status", ["pending", "approved", "declined"]);
+export const matchState = pgEnum("match_state", ["scheduled", "live", "done"]);
+
+export const userRole = pgEnum("user_role", ["player", "moderator", "organiser"]);
+
+export const users = pgTable("users", {
+  id: serial("id").primaryKey(),
+  username: text("username").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  role: userRole("role").notNull().default("player"),
+  gameName: text("game_name").notNull().default(""), // eFootball username, never the User ID or KONAMI ID
+  bio: text("bio").notNull().default(""),
+  look: jsonb("look").$type<Look>(), // avatar, crest and background; empty means one made from their username
+  team: text("team").notNull().default(""), // their own team's name
+  club: text("club").notNull().default(""), // the real club they support, as plain text
+  phone: text("phone").notNull().default(""), // private: the player and the organiser only
+  socialAlerts: boolean("social_alerts").notNull().default(true), // phone alerts for replies and comments
+  bannedUntil: when("banned_until"),
+  banReason: text("ban_reason").notNull().default(""),
+  createdAt: createdAt(),
+});
+
+// Only a hash of each session token is stored, so a leaked table can't be used to sign in.
+export const sessions = pgTable("sessions", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: when("expires_at").notNull(),
+});
+
+// One-time links the organiser makes for players who forget their password.
+export const resetLinks = pgTable("reset_links", {
+  tokenHash: text("token_hash").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  expiresAt: when("expires_at").notNull(),
+});
+
+export const rateLimits = pgTable("rate_limits", {
+  key: text("key").primaryKey(),
+  count: integer("count").notNull(),
+  resetAt: when("reset_at").notNull(),
+});
+
+export const cups = pgTable("cups", {
+  id: serial("id").primaryKey(),
+  slug: text("slug").notNull().unique(),
+  name: text("name").notNull(),
+  about: text("about").notNull().default(""),
+  prize: text("prize").notNull().default(""),
+  rules: text("rules").notNull().default(""),
+  capacity: integer("capacity").notNull().default(16),
+  status: cupStatus("status").notNull().default("draft"),
+  startsAt: when("starts_at"),
+  streamUrl: text("stream_url").notNull().default(""),
+  sample: boolean("sample").notNull().default(false),
+  createdAt: createdAt(),
+}, (t) => [check("cups_capacity", sql`${t.capacity} between 2 and 64`)]);
+
+export const entries = pgTable("entries", {
+  id: serial("id").primaryKey(),
+  cupId: integer("cup_id").notNull().references(() => cups.id, { onDelete: "cascade" }),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }), // empty if the organiser added them
+  name: text("name").notNull(), // in-game username
+  nameKey: text("name_key").notNull(), // lower-case copy, so "Abc" and "abc" can't both enter
+  phone: text("phone").notNull().default(""), // private: only the organiser pages read this
+  status: entryStatus("status").notNull().default("pending"),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("entries_cup_name").on(t.cupId, t.nameKey), uniqueIndex("entries_cup_user").on(t.cupId, t.userId)]);
+
+export const matches = pgTable("matches", {
+  id: serial("id").primaryKey(),
+  cupId: integer("cup_id").notNull().references(() => cups.id, { onDelete: "cascade" }),
+  round: integer("round").notNull(), // 0 is the first round
+  slot: integer("slot").notNull(), // position in the round, from the top
+  homeId: integer("home_id").references(() => entries.id),
+  awayId: integer("away_id").references(() => entries.id),
+  homeScore: integer("home_score"),
+  awayScore: integer("away_score"),
+  homePens: integer("home_pens"),
+  awayPens: integer("away_pens"),
+  winnerId: integer("winner_id").references(() => entries.id),
+  walkover: boolean("walkover").notNull().default(false),
+  state: matchState("state").notNull().default("scheduled"),
+  playAt: when("play_at"),
+  streamUrl: text("stream_url").notNull().default(""),
+  remindedAt: when("reminded_at"), // when players were told it starts soon
+}, (t) => [uniqueIndex("matches_place").on(t.cupId, t.round, t.slot), index("matches_state").on(t.state)]);
+
+export const videos = pgTable("videos", {
+  id: serial("id").primaryKey(),
+  url: text("url").notNull(),
+  title: text("title").notNull(),
+  createdAt: createdAt(),
+});
+
+export const settings = pgTable("settings", {
+  id: integer("id").primaryKey().default(1),
+  youtubeUrl: text("youtube_url").notNull().default(""),
+  tiktokUrl: text("tiktok_url").notNull().default(""),
+  whatsappUrl: text("whatsapp_url").notNull().default(""),
+  blockedWords: text("blocked_words").notNull().default(""),
+}, (t) => [check("settings_one_row", sql`${t.id} = 1`)]);
+
+export const posts = pgTable("posts", {
+  id: serial("id").primaryKey(),
+  authorId: integer("author_id").references(() => users.id, { onDelete: "set null" }),
+  topic: text("topic").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull().default(""),
+  videoUrl: text("video_url").notNull().default(""),
+  score: integer("score").notNull().default(0),
+  pinned: boolean("pinned").notNull().default(false),
+  locked: boolean("locked").notNull().default(false),
+  removedAt: when("removed_at"),
+  editedAt: when("edited_at"),
+  createdAt: createdAt(),
+}, (t) => [index("posts_new").on(t.createdAt), index("posts_topic").on(t.topic, t.createdAt), index("posts_author").on(t.authorId)]);
+
+// A comment belongs to exactly one thing: a post, a cup or a match.
+export const comments = pgTable("comments", {
+  id: serial("id").primaryKey(),
+  authorId: integer("author_id").references(() => users.id, { onDelete: "set null" }),
+  postId: integer("post_id").references(() => posts.id, { onDelete: "cascade" }),
+  cupId: integer("cup_id").references(() => cups.id, { onDelete: "cascade" }),
+  matchId: integer("match_id").references(() => matches.id, { onDelete: "cascade" }),
+  parentId: integer("parent_id").references((): AnyPgColumn => comments.id, { onDelete: "cascade" }),
+  body: text("body").notNull(),
+  score: integer("score").notNull().default(0),
+  removedAt: when("removed_at"),
+  createdAt: createdAt(),
+}, (t) => [
+  check("comments_one_target", sql`num_nonnulls(${t.postId}, ${t.cupId}, ${t.matchId}) = 1`),
+  index("comments_post").on(t.postId), index("comments_cup").on(t.cupId), index("comments_match").on(t.matchId), index("comments_author").on(t.authorId),
+]);
+
+export const votes = pgTable("votes", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  postId: integer("post_id").references(() => posts.id, { onDelete: "cascade" }),
+  commentId: integer("comment_id").references(() => comments.id, { onDelete: "cascade" }),
+}, (t) => [
+  check("votes_one_target", sql`num_nonnulls(${t.postId}, ${t.commentId}) = 1`),
+  uniqueIndex("votes_post").on(t.postId, t.userId), uniqueIndex("votes_comment").on(t.commentId, t.userId),
+]);
+
+export const reports = pgTable("reports", {
+  id: serial("id").primaryKey(),
+  reporterId: integer("reporter_id").references(() => users.id, { onDelete: "set null" }),
+  postId: integer("post_id").references(() => posts.id, { onDelete: "cascade" }),
+  commentId: integer("comment_id").references(() => comments.id, { onDelete: "cascade" }),
+  userId: integer("user_id").references(() => users.id, { onDelete: "cascade" }),
+  reason: text("reason").notNull(),
+  resolvedAt: when("resolved_at"),
+  createdAt: createdAt(),
+}, (t) => [check("reports_one_target", sql`num_nonnulls(${t.postId}, ${t.commentId}, ${t.userId}) = 1`), index("reports_open").on(t.resolvedAt)]);
+
+export const blocks = pgTable("blocks", {
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  blockedId: integer("blocked_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+}, (t) => [primaryKey({ columns: [t.userId, t.blockedId] })]);
+
+export const notifications = pgTable("notifications", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  text: text("text").notNull(),
+  href: text("href").notNull(),
+  kind: text("kind").notNull().default("match"), // "match" or "social"
+  readAt: when("read_at"),
+  createdAt: createdAt(),
+}, (t) => [index("notifications_user").on(t.userId, t.createdAt)]);
+
+// What each player says the score was. When both agree, the result is saved for them.
+export const scoreReports = pgTable("score_reports", {
+  id: serial("id").primaryKey(),
+  matchId: integer("match_id").notNull().references(() => matches.id, { onDelete: "cascade" }),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  noShow: boolean("no_show").notNull().default(false), // they say the opponent didn't turn up
+  home: integer("home"),
+  away: integer("away"),
+  homePens: integer("home_pens"),
+  awayPens: integer("away_pens"),
+  shot: bytes("shot"), // JPEG screenshot, deleted after two weeks
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("score_reports_one").on(t.matchId, t.userId)]);
+
+// One row per phone or browser that asked for alerts. Signing out deletes it.
+export const devices = pgTable("devices", {
+  endpoint: text("endpoint").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  sessionHash: text("session_hash").notNull().references(() => sessions.tokenHash, { onDelete: "cascade" }),
+  p256dh: text("p256dh").notNull(),
+  auth: text("auth").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("devices_user").on(t.userId)]);
+
+// The site's own keys for sending alerts. Made once, on first use.
+export const serverKeys = pgTable("server_keys", {
+  name: text("name").primaryKey(),
+  publicKey: text("public_key").notNull(),
+  privateKey: text("private_key").notNull(),
+});
+
+export type ScoreReport = typeof scoreReports.$inferSelect;
+export type User = typeof users.$inferSelect;
+export type Cup = typeof cups.$inferSelect;
+export type Entry = typeof entries.$inferSelect;
+export type Match = typeof matches.$inferSelect;
+export type Settings = typeof settings.$inferSelect;

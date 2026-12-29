@@ -1,0 +1,72 @@
+import "server-only";
+import { and, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { generateVAPIDKeys, sendNotification } from "web-push";
+import { getDb } from "./db";
+import { devices, matches, notifications, scoreReports, serverKeys, users } from "./db/schema";
+import { tellPlayers } from "./results";
+import { SITE_URL } from "./site";
+
+// The only services browsers use for alerts. Anything else is refused, so the site can't be made to call other addresses.
+const SERVICES = [/^fcm\.googleapis\.com$/, /^updates\.push\.services\.mozilla\.com$/, /\.push\.apple\.com$/, /\.notify\.windows\.com$/];
+export function isPushService(endpoint: string) {
+  try {
+    const url = new URL(endpoint);
+    return url.protocol === "https:" && !url.port && !url.username && SERVICES.some((s) => s.test(url.hostname));
+  } catch { return false; }
+}
+
+export async function pushKeys() {
+  const db = await getDb();
+  const read = async () => (await db.select().from(serverKeys).where(eq(serverKeys.name, "push")))[0];
+  const found = await read();
+  if (found) return found;
+  await db.insert(serverKeys).values({ name: "push", ...generateVAPIDKeys() }).onConflictDoNothing();
+  return read();
+}
+
+// Sends saved notifications to people's phones. Runs after the page has answered, so nobody waits for it.
+export async function sendAlerts(ids: number[]) {
+  try {
+    const db = await getDb();
+    const rows = await db.select({ text: notifications.text, href: notifications.href, id: notifications.id, endpoint: devices.endpoint, p256dh: devices.p256dh, auth: devices.auth })
+      .from(notifications).innerJoin(users, eq(users.id, notifications.userId)).innerJoin(devices, eq(devices.userId, users.id))
+      .where(and(inArray(notifications.id, ids), sql`(${notifications.kind} <> 'social' or ${users.socialAlerts})`));
+    if (!rows.length) return;
+    const keys = await pushKeys();
+    const contact = SITE_URL.startsWith("https://") ? SITE_URL : "mailto:hello@example.com";
+    await Promise.all(rows.map(async (r) => {
+      try {
+        await sendNotification({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }, JSON.stringify({ body: r.text, href: r.href, tag: `n${r.id}` }),
+          { vapidDetails: { subject: contact, publicKey: keys.publicKey, privateKey: keys.privateKey }, TTL: 6 * 3600, urgency: "high", timeout: 8000 });
+      } catch (error) {
+        const status = (error as { statusCode?: number }).statusCode;
+        if (status === 404 || status === 410) await db.delete(devices).where(eq(devices.endpoint, r.endpoint)); // the phone turned alerts off
+        else console.error("Alert not sent:", status ?? (error as Error).message);
+      }
+    }));
+  } catch (error) { console.error("Alerts failed:", error); }
+}
+
+// Tells players their match starts soon. Each match is claimed once, so running this often or twice is safe.
+export async function sendReminders() {
+  const db = await getDb();
+  await db.transaction(async (tx) => {
+    const due = await tx.update(matches).set({ remindedAt: new Date() }).where(and(
+      eq(matches.state, "scheduled"), isNull(matches.remindedAt), isNotNull(matches.homeId), isNotNull(matches.awayId),
+      sql`${matches.playAt} between now() and now() + interval '15 minutes'`,
+    )).returning();
+    for (const m of due) {
+      const minutes = Math.max(1, Math.round((m.playAt!.getTime() - Date.now()) / 60_000));
+      await tellPlayers(tx, m, (rival) => `Your match against ${rival} starts in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
+    }
+  });
+  await db.update(scoreReports).set({ shot: null }).where(and(isNotNull(scoreReports.shot), lt(scoreReports.createdAt, new Date(Date.now() - 14 * 86_400_000))));
+}
+
+// Any visit to the site also checks for reminders, at most twice a minute.
+const clock = globalThis as typeof globalThis & { gamejabReminders?: number };
+export async function remindersOnVisit() {
+  if (Date.now() - (clock.gamejabReminders ?? 0) < 30_000) return;
+  clock.gamejabReminders = Date.now();
+  try { await sendReminders(); } catch (error) { console.error("Reminders failed:", error); }
+}

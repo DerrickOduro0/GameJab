@@ -1,37 +1,29 @@
 "use client";
-import { players, ROUNDS, winner, winnerSide } from "@/lib/cup";
-import { useCup } from "./CupProvider";
+import { useEffect, useRef, type ReactNode } from "react";
 
-export default function Bracket() {
-  const { scores } = useCup().cup;
-  const champion = winner(scores, 3, 0);
+type Column = { name: string; active: boolean; boxes: ReactNode[] };
+
+export default function Bracket({ columns }: { columns: Column[] }) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const show = (i: number, behavior: ScrollBehavior) => {
+    const col = scroller.current?.children[i] as HTMLElement | undefined;
+    if (col) scroller.current!.scrollTo({ left: col.offsetLeft, behavior });
+  };
+  const active = Math.max(0, columns.findIndex((c) => c.active));
+  useEffect(() => show(active, "auto"), [active]); // open on the round being played
   return (
-    <section className="band" id="bracket">
-      <div className="in">
-        <h2>The bracket</h2>
-        <p>Sample players and results, until the first real cup starts. Swipe sideways for later rounds.</p>
-        <div className="br" tabIndex={0} role="region" aria-label="Knockout bracket">
-          {ROUNDS.map((round, r) => (
-            <div className="col" key={round.name}>
-              <h3>{round.name}</h3>
-              <span>{round.date}</span>
-              <div className="ms">
-                {scores[r].map((score, i) => (
-                  <div className="m" key={i}>
-                    {players(scores, r, i).map((name, k) => (
-                      <div key={k} className={!name ? "tbd" : winnerSide(score) === k ? "w" : undefined}>
-                        <span>{name ?? "To be decided"}</span>
-                        <span>{score?.[k]}{score?.length === 4 && <small> ({score[k + 2]} pens)</small>}</span>
-                      </div>
-                    ))}
-                  </div>
-                ))}
-              </div>
-              {r === 3 && champion && <div className="champ">Champion: {champion}</div>}
-            </div>
-          ))}
-        </div>
+    <div className="bracket">
+      <div className="rounds" role="group" aria-label="Jump to a round">
+        {columns.map((c, i) => <button type="button" key={c.name} onClick={() => show(i, "smooth")}>{c.name}</button>)}
       </div>
-    </section>
+      <div className="cols" ref={scroller} tabIndex={0} role="region" aria-label="Knockout bracket">
+        {columns.map((c) => (
+          <section key={c.name} aria-label={c.name}>
+            <h3>{c.name}</h3>
+            <div>{c.boxes.map((b, i) => <div className="slot" key={i}>{b}</div>)}</div>
+          </section>
+        ))}
+      </div>
+    </div>
   );
 }

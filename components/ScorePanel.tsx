@@ -1,0 +1,48 @@
+import { eq, inArray } from "drizzle-orm";
+import { reportScore } from "@/app/actions/scores";
+import { getMe } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import { entries, scoreReports } from "@/lib/db/schema";
+import type { MatchView } from "@/lib/queries";
+import { sameScore, sayScore } from "@/lib/results";
+import { name } from "./Match";
+import ShotInput from "./ShotInput";
+import { ActionForm, Field } from "./ui";
+
+// On the match page, for the two players only.
+export default async function ScorePanel({ m }: { m: MatchView }) {
+  const me = await getMe();
+  if (!me || m.state === "done" || m.homeId === null || m.awayId === null) return null;
+  const db = await getDb();
+  const people = await db.select({ id: entries.id, userId: entries.userId }).from(entries).where(inArray(entries.id, [m.homeId, m.awayId]));
+  if (!people.some((p) => p.userId === me.id)) return null;
+  const { id, userId, noShow, home, away, homePens, awayPens } = scoreReports;
+  const reports = await db.select({ id, userId, noShow, home, away, homePens, awayPens }).from(scoreReports).where(eq(scoreReports.matchId, m.id));
+  const mine = reports.find((r) => r.userId === me.id);
+  const theirs = reports.find((r) => r.userId !== me.id);
+  const rival = people.find((p) => p.userId === me.id)!.id === m.homeId ? name(m, "away") : name(m, "home");
+  if (m.playAt && m.state !== "live" && m.playAt.getTime() > Date.now()) return <div className="card"><h3>Your match</h3><p>Come back here after kick-off to report the score.</p></div>;
+
+  const action = reportScore.bind(null, m.id);
+  const box = (field: string, label: string, value: number | null | undefined, required = false) =>
+    <Field label={label}><input name={field} type="number" min={0} max={99} inputMode="numeric" required={required} defaultValue={value ?? ""} /></Field>;
+  return (
+    <div className="card score">
+      <h3>{theirs && !mine ? `${rival} reported ${sayScore(theirs)}` : mine ? `You reported ${sayScore(mine)}` : "Report the score"}</h3>
+      {theirs && !mine && !theirs.noShow && <>
+        <p>{name(m, "home")} {theirs.home}–{theirs.away} {name(m, "away")}. If that&apos;s right, confirm it and the bracket moves on.</p>
+        <ActionForm action={action} submit="Yes, that's the score"><input type="hidden" name="home" value={theirs.home!} /><input type="hidden" name="away" value={theirs.away!} /><input type="hidden" name="homePens" value={theirs.homePens ?? ""} /><input type="hidden" name="awayPens" value={theirs.awayPens ?? ""} /></ActionForm>
+      </>}
+      {mine && <p>{!theirs ? `Waiting for ${rival} to agree.` : sameScore(mine, theirs) ? "" : `${rival} says ${sayScore(theirs)}. The organiser will decide.`}</p>}
+      {!mine && !theirs && <p>It counts once {rival} agrees.</p>}
+      <details open={!mine && !theirs}><summary>{mine ? "Change what I reported" : theirs ? "That's not right" : "Enter the score"}</summary>
+        <ActionForm key={JSON.stringify(mine ?? null)} action={action} submit="Send the score" className="grid2">
+          {box("home", `${name(m, "home")} goals`, mine?.home, true)}{box("away", `${name(m, "away")} goals`, mine?.away, true)}
+          {box("homePens", "Penalties, if level", mine?.homePens)}{box("awayPens", "Penalties, if level", mine?.awayPens)}
+          <ShotInput />
+        </ActionForm>
+      </details>
+      <details><summary>{rival} didn&apos;t turn up</summary><ActionForm action={action} submit="Tell the organiser" tone="btn small line"><input type="hidden" name="noShow" value="on" /><p>The organiser decides. Wait at least 15 minutes after kick-off, and add a screenshot of your messages if you have one.</p><ShotInput /></ActionForm></details>
+    </div>
+  );
+}
