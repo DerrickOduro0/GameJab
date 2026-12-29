@@ -2,10 +2,10 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { overLimit, requireUser, type Me } from "@/lib/auth";
-import { READY_BY } from "@/lib/days";
+import { opensAt, READY_BY } from "@/lib/days";
 import { getDb, type Tx } from "@/lib/db";
-import { entries, matches, plans, type Match, type Plan } from "@/lib/db/schema";
-import { formatWhen } from "@/lib/format";
+import { cups, entries, matches, plans, type Match, type Plan } from "@/lib/db/schema";
+import { formatDay, formatWhen } from "@/lib/format";
 import { done, fail, firstError, localTime, type FormState } from "@/lib/forms";
 import { notify } from "@/lib/notify";
 
@@ -56,6 +56,9 @@ export async function sayReady(matchId: number): Promise<FormState> {
   return asPlayer(matchId, async (tx, me, m, mine, rival) => {
     if (!m.dueAt) return fail("This match has a set kick-off time.");
     if (m.dueAt.getTime() - Date.now() < READY_BY) return fail("It's too late to say you're ready. That closes 2 hours before the deadline.");
+    const [{ days }] = await tx.select({ days: cups.roundDays }).from(cups).where(eq(cups.id, m.cupId));
+    const opens = opensAt(m, days);
+    if (opens && opens > new Date()) return fail(`This match opens on ${formatDay(opens)}. You can still play it early and report the score.`);
     const [old] = await tx.select().from(plans).where(and(eq(plans.matchId, matchId), eq(plans.userId, me.id)));
     if (old?.readyAt) return done(`${rival.name} has been told.`);
     await save(tx, matchId, me.id, { readyAt: new Date() });

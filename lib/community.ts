@@ -77,24 +77,22 @@ export const getProfile = cache(async (username: string) => {
     .from(users).where(eq(users.username, username.toLowerCase()));
   if (!user) return null;
   const [played, games] = await Promise.all([
-    db.select({ entryId: entries.id, cupId: cups.id, name: cups.name, slug: cups.slug, status: cups.status, startsAt: cups.startsAt }).from(entries).innerJoin(cups, eq(cups.id, entries.cupId))
+    db.select({ entryId: entries.id, cupId: cups.id, name: cups.name, slug: cups.slug, status: cups.status, startsAt: cups.startsAt, championId: cups.championId }).from(entries).innerJoin(cups, eq(cups.id, entries.cupId))
       .where(and(eq(entries.userId, user.id), eq(entries.status, "approved"), sql`${cups.status} <> 'draft'`)).orderBy(desc(cups.createdAt)),
     db.select({ id: matches.id, cupId: matches.cupId, round: matches.round, winner: matches.winnerId, home: matches.homeId, away: matches.awayId, hs: matches.homeScore, as: matches.awayScore }).from(matches)
       .innerJoin(entries, or(eq(entries.id, matches.homeId), eq(entries.id, matches.awayId))).where(and(eq(entries.userId, user.id), eq(matches.state, "done"))),
   ]);
-  const finals = await db.select({ cupId: matches.cupId, round: sql<number>`max(${matches.round})::int` }).from(matches).groupBy(matches.cupId);
-  const last = new Map(finals.map((f) => [f.cupId, f.round]));
   const mine = new Set(played.map((p) => p.entryId));
   const real = games.filter((g) => g.home !== null && g.away !== null);
-  const wonCup = (cupId: number) => games.some((g) => g.cupId === cupId && g.round === last.get(cupId) && mine.has(g.winner ?? 0));
+  const wonCup = (p: (typeof played)[number]) => p.status === "finished" && p.championId === p.entryId;
   return {
     user,
     stats: {
-      cups: played.length, titles: played.filter((p) => p.status === "finished" && wonCup(p.cupId)).length, played: real.length,
+      cups: played.length, titles: played.filter(wonCup).length, played: real.length,
       won: real.filter((g) => mine.has(g.winner ?? 0)).length, goals: real.reduce((n, g) => n + ((mine.has(g.home!) ? g.hs : g.as) ?? 0), 0),
     },
-    form: real.sort((a, b) => b.id - a.id).slice(0, 6).reverse().map((g) => mine.has(g.winner ?? 0)),
-    cups: played.map((p) => ({ ...p, champion: p.status === "finished" && wonCup(p.cupId) })),
+    form: real.sort((a, b) => b.id - a.id).slice(0, 6).reverse().map((g): "W" | "D" | "L" => (mine.has(g.winner ?? 0) ? "W" : g.winner === null && g.hs !== null ? "D" : "L")),
+    cups: played.map((p) => ({ ...p, champion: wonCup(p) })),
   };
 });
 

@@ -20,6 +20,9 @@ export function deadline(days: number, first: Date | null, now = new Date()): Da
 // The deadline is midnight, so the day to show is the one before it.
 export const lastDay = (due: Date) => new Date(due.getTime() - 1000);
 
+// In a league every match is known from the start, so "ready" only counts during the match's own days, not weeks ahead.
+export const opensAt = (m: { stage: string; round: number; dueAt: Date | null }, days: number) => (m.dueAt && m.stage === "table" && m.round > 0 ? new Date(m.dueAt.getTime() - days * DAY) : null);
+
 export type Verdict = "ask" | "home" | "away" | "draw" | "extra" | "none";
 
 // What happens to an unplayed match once its day is over.

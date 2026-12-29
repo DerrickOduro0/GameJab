@@ -64,6 +64,13 @@
       "when": 1798561799473,
       "tag": "0008_match_days",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798562868684,
+      "tag": "0009_leagues",
+      "breakpoints": true
     }
   ]
 }

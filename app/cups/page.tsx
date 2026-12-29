@@ -3,7 +3,7 @@ import Halves, { CUPS } from "@/components/Halves";
 import CupCard from "@/components/CupCard";
 import { listCups } from "@/lib/queries";
 
-export const metadata: Metadata = { title: "Cups", description: "Every GameJab eFootball Mobile cup." };
+export const metadata: Metadata = { title: "Cups", description: "Every GameJab eFootball Mobile cup and league." };
 const GROUPS = [["Open for sign-ups", ["open"]], ["In play", ["live", "closed"]], ["Finished", ["finished"]]] as const;
 
 export default async function Cups() {
@@ -12,7 +12,7 @@ export default async function Cups() {
     <section className="band page"><div className="in">
       <h1>Cups</h1>
       <Halves links={CUPS} on="/cups" />
-      {!cups.length && <p className="empty">No cups yet. The first one will show up here.</p>}
+      {!cups.length && <p className="empty">No cups or leagues yet. The first one will show up here.</p>}
       {GROUPS.map(([title, states]) => {
         const list = cups.filter((c) => (states as readonly string[]).includes(c.cup.status));
         return list.length > 0 && <div key={title}><h2>{title}</h2><ul className="cups">{list.map((c) => <CupCard key={c.cup.id} {...c} href={`/cups/${c.cup.slug}`} />)}</ul></div>;

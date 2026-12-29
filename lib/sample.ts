@@ -34,6 +34,7 @@ async function addCup(tx: Tx, slug: string, name: string, about: string, status:
   scores.forEach(([home, away, homePens = null, awayPens = null], i) => { bracket = applyResult(bracket, bracket[i].id, { kind: "score", home: home!, away: away!, homePens, awayPens }); });
   if (status === "live") bracket[scores.length].state = "live";
   await tx.insert(matches).values(bracket.map(({ id: _, ...m }) => ({ ...m, cupId: cup.id, playAt: new Date(start + m.round * 73 * HOUR) })));
+  if (status === "finished") await tx.update(cups).set({ championId: bracket.at(-1)!.winnerId }).where(eq(cups.id, cup.id));
 }
 
 export async function fillSample(tx: Tx) {

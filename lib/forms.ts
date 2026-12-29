@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { fromLocalInput } from "./format";
+import { hasTable, KINDS, KNOCKOUT, type Format } from "./league";
 import { lookSchema } from "./look";
 import { embedUrl, isTiktokLive, toLiveLink, youtubeId } from "./video";
 
@@ -43,12 +44,34 @@ export const lookForm = z.object({
   }),
 });
 
+const pick = (allowed: number[], message: string, start: number) => z.coerce.number().refine((n) => allowed.includes(n), message).default(start);
+const upTo = (max: number, message: string, start: number, min = 0) => z.coerce.number({ error: message }).int(message).min(min, message).max(max, message).default(start);
+export const SIZES = [4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 48, 64];
+export const formatForm = z.object({
+  kind: z.enum(KINDS, "Choose a style.").default("knockout"),
+  legs: pick([1, 2], "Choose once or twice.", 1),
+  groups: pick([2, 3, 4, 5, 6, 8, 10, 12, 16], "Choose how many groups.", 4),
+  groupThrough: pick([1, 2, 3, 4], "Choose how many go through from each group.", 2),
+  tableThrough: pick([2, 4, 6, 8, 12, 16, 24, 32], "Choose how many go through.", 8),
+  games: upTo(12, "Choose between 2 and 12 matches each.", 5, 2),
+  win: upTo(10, "Points must be from 0 to 10.", 3), draw: upTo(10, "Points must be from 0 to 10.", 1), loss: upTo(10, "Points must be from 0 to 10.", 0),
+  tie: z.enum(["goals", "head"]).default("goals"),
+  misses: pick([0, 2, 3, 4, 5], "Choose how many no-shows are allowed.", 0),
+}).transform(({ groupThrough, tableThrough, ...f }, ctx): Format => {
+  if (hasTable({ ...KNOCKOUT, kind: f.kind }) && !(f.win > f.draw && f.draw >= f.loss)) ctx.addIssue({ code: "custom", message: "A win must be worth more than a draw, and a draw at least as much as a loss." });
+  // Only what the chosen style uses is kept, so two set-ups that play the same are stored the same.
+  if (f.kind === "knockout") return KNOCKOUT;
+  const inGroups = f.kind === "groups" || f.kind === "groups_knockout";
+  return { ...f, legs: f.kind === "swiss" ? 1 : (f.legs as 1 | 2), groups: inGroups ? f.groups : 1, games: f.kind === "swiss" ? f.games : 0, through: f.kind === "swiss" ? tableThrough : f.kind === "groups_knockout" ? groupThrough : 0 };
+});
+
 export const cupForm = z.object({
   name: line("a cup name", 3, 60),
   about: long("the description", 280),
   prize: long("the prize", 80),
   rules: long("the rules", 3000),
-  capacity: z.coerce.number().refine((n) => [4, 8, 16, 32, 64].includes(n), "Choose a cup size."),
+  capacity: z.coerce.number().refine((n) => SIZES.includes(n), "Choose how many places."),
+  styleName: long("the style's name", 30),
   startsAt: localTime,
   roundDays: z.coerce.number().refine((n) => [0, 1, 2, 3, 5, 7].includes(n), "Choose how long each round lasts.").default(0),
   streamUrl: streamLink,

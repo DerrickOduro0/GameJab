@@ -32,7 +32,7 @@ export default async function ScorePanel({ m }: { m: MatchView }) {
     <div className="card score">
       <h3>{theirs && !mine ? `${rival} reported ${sayScore(theirs)}` : mine ? `You reported ${sayScore(mine)}` : "Report the score"}</h3>
       {theirs && !mine && !theirs.noShow && <>
-        <p>{name(m, "home")} {theirs.home}–{theirs.away} {name(m, "away")}. If that&apos;s right, confirm it and the bracket moves on.</p>
+        <p>{name(m, "home")} {theirs.home}–{theirs.away} {name(m, "away")}. If that&apos;s right, confirm it and it counts.</p>
         {theirs.hasShot && <a className="proof" href={`/api/shots/${theirs.id}`} target="_blank"><img src={`/api/shots/${theirs.id}`} alt={`Screenshot from ${rival}`} loading="lazy" /></a>}
         <ActionForm action={action} submit="Yes, that's the score"><input type="hidden" name="home" value={theirs.home!} /><input type="hidden" name="away" value={theirs.away!} /><input type="hidden" name="homePens" value={theirs.homePens ?? ""} /><input type="hidden" name="awayPens" value={theirs.awayPens ?? ""} /></ActionForm>
       </>}
@@ -41,7 +41,7 @@ export default async function ScorePanel({ m }: { m: MatchView }) {
       <details open={!mine && !theirs && !m.dueAt}><summary>{mine ? "Change what I reported" : theirs ? "That's not right" : "Enter the score"}</summary>
         <ActionForm key={JSON.stringify(mine ?? null)} action={action} submit="Send the score" className="grid2">
           {box("home", `${name(m, "home")} goals`, mine?.home, true)}{box("away", `${name(m, "away")} goals`, mine?.away, true)}
-          {box("homePens", "Penalties, if level", mine?.homePens)}{box("awayPens", "Penalties, if level", mine?.awayPens)}
+          {m.stage === "ko" && <>{box("homePens", "Penalties, if level", mine?.homePens)}{box("awayPens", "Penalties, if level", mine?.awayPens)}</>}
           <ShotInput required={!mine?.hasShot} hint={mine?.hasShot ? "Leave this empty to keep the one you sent." : "Take it on the full-time screen. Only you, your opponent and the organiser can see it."} />
         </ActionForm>
       </details>

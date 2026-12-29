@@ -10,6 +10,7 @@ import Strip from "@/components/Strip";
 import { TopPlayers } from "@/components/Table";
 import { ComingUp, Scoreboard } from "@/components/Watch";
 import { getMe } from "@/lib/auth";
+import { explain } from "@/lib/league";
 import { nextSteps } from "@/lib/next";
 import { listLive } from "@/lib/streams";
 import { listPosts } from "@/lib/community";
@@ -17,9 +18,9 @@ import { getFeaturedCup, getLeaderboard, getPulse, getScores, getSettings, listC
 
 const HOW = [
   ["Join", "Make a free account and add your in-game username.", "M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-5 3-7 8-7s8 2 8 7z"],
-  ["Enter a cup", "Take a place while sign-ups are open. The draw picks your opponent.", "M4 4h6v5H7v6h3v5H4v-5h1V9H4zM14 9h6v6h-6v-2h-3v-2h3z"],
+  ["Enter", "Take a place in a cup or league while sign-ups are open. The draw picks your opponents.", "M4 4h6v5H7v6h3v5H4v-5h1V9H4zM14 9h6v6h-6v-2h-3v-2h3z"],
   ["Play", "Find each other in eFootball by username and play your match.", "M4 5h16v14H4zM10 9v6l5-3z"],
-  ["Report", "You both enter the score. When it matches, the winner moves on.", "M9 16.200l-4-4L3.600 13.600 9 19 20.400 7.600 19 6.200z"],
+  ["Report", "You both enter the score. When it matches, it counts.", "M9 16.200l-4-4L3.600 13.600 9 19 20.400 7.600 19 6.200z"],
 ];
 
 const Head = ({ title, href, all }: { title: string; href: string; all: string }) => <div className="ends"><h2>{title}</h2><Link href={href}>{all}</Link></div>;
@@ -47,7 +48,7 @@ export default async function Home() {
         <div className="in">
           <div>
             <h1>{view?.cup.name ?? "eFootball Mobile cups"}</h1>
-            <p>{view?.cup.about || "Knockout eFootball Mobile, played by the community. One match per round, and the winner goes through."}</p>
+            <p>{view?.cup.about || (view ? explain(view.cup.format, view.cup.status === "open" ? view.cup.capacity : Math.max(2, view.players.length)) : "Cups and leagues for eFootball Mobile, played by the community.")}</p>
             <div className="acts">
               {view && <Link className="btn" href={`/cups/${view.cup.slug}`}>{view.cup.status === "open" ? "Enter this cup" : view.cup.status === "finished" ? "See the cup" : "Follow the cup"}</Link>}
               {!me && <Link className={view ? "btn ghost" : "btn"} href="/signup">Join the community</Link>}

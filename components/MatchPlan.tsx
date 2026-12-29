@@ -2,7 +2,7 @@ import { count, eq, inArray } from "drizzle-orm";
 import Link from "next/link";
 import { acceptTime, clearReminder, offerTime, sayReady, setReminder } from "@/app/actions/plans";
 import { getMe } from "@/lib/auth";
-import { lastDay, READY_BY } from "@/lib/days";
+import { lastDay, opensAt, READY_BY } from "@/lib/days";
 import { getDb } from "@/lib/db";
 import { devices, entries, plans, scoreReports } from "@/lib/db/schema";
 import { formatDay, formatWhen, toLocalInput } from "@/lib/format";
@@ -12,7 +12,7 @@ import { name } from "./Match";
 import { ActionButton, ActionForm, Field } from "./ui";
 
 // On the match page, for the two players: when to play, and proof that they turned up.
-export default async function MatchPlan({ m }: { m: MatchView }) {
+export default async function MatchPlan({ m, days }: { m: MatchView; days: number }) {
   const me = await getMe();
   if (!me || m.state !== "scheduled" || m.homeId === null || m.awayId === null || (!m.dueAt && !m.playAt)) return null;
   const db = await getDb();
@@ -33,6 +33,7 @@ export default async function MatchPlan({ m }: { m: MatchView }) {
   const agreed = m.playAt && m.playAt > now ? m.playAt : null;
   const offer = theirs?.offerAt && theirs.offerAt > now ? theirs.offerAt : null;
   const canReady = m.dueAt && hasAccount && m.dueAt.getTime() - now.getTime() >= READY_BY;
+  const start = opensAt(m, days), opens = start && start > now ? start : null;
   const limits = { type: "datetime-local", name: "at", required: true, min: toLocalInput(now), max: m.dueAt ? toLocalInput(lastDay(m.dueAt)) : undefined } as const;
   return (
     <div className="card plan">
@@ -41,6 +42,7 @@ export default async function MatchPlan({ m }: { m: MatchView }) {
       {offer && <div className="offer"><p><b>{rival} suggests {formatWhen(offer)}</b></p><ActionButton action={acceptTime.bind(null, m.id, offer.getTime())} className="btn">Accept this time</ActionButton></div>}
       {theirs?.readyAt && <p className="yes">{rival} is ready to play. Find them in eFootball by username.</p>}
       {mine?.readyAt ? <p className="yes">You said you&apos;re ready {formatWhen(mine.readyAt)}. If {rival} never answers, you get the win.</p>
+        : opens ? <p className="hint">This match opens on {formatDay(opens)}. You can play it early if you both want to.</p>
         : canReady ? <><ActionButton action={sayReady.bind(null, m.id)} className="btn">I&apos;m ready to play</ActionButton><p className="hint">This tells {rival}. If the day ends and only one of you said it, that player gets the win.</p></>
         : m.dueAt && hasAccount && <p className="hint">It&apos;s too late to say you&apos;re ready. That closes 2 hours before the deadline.</p>}
       {m.dueAt && hasAccount && <details><summary>{mine?.offerAt && mine.offerAt > now ? `You suggested ${formatWhen(mine.offerAt)}` : "Suggest a time"}</summary>

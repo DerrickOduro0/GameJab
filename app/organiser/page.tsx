@@ -11,7 +11,7 @@ import { isOverdue } from "@/lib/status";
 import { cups, entries, matches, scoreReports, users } from "@/lib/db/schema";
 
 const TILES = [
-  ["New cup", "Set the size, date, prize and rules", "/organiser/cups/new"],
+  ["New cup or league", "Choose a style, size and rules", "/organiser/cups/new"],
   ["New post", "Share news, then pin it to the top", "/community/new"],
   ["Add a highlight", "A YouTube or TikTok link", "/organiser/videos"],
   ["People", "Your team, suspensions, password links", "/organiser/people"],

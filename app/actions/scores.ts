@@ -23,8 +23,6 @@ export async function reportScore(matchId: number, _: FormState, data: FormData)
   const said = { noShow, home, away, homePens: level && !noShow ? form.data.homePens : null, awayPens: level && !noShow ? form.data.awayPens : null };
   if (!noShow) {
     if (home === null || away === null) return fail("Enter both scores.");
-    const problem = resultError({ kind: "score", home, away, homePens: said.homePens, awayPens: said.awayPens });
-    if (problem) return fail(problem);
   }
   const shot = await readShot(data.get("shot"));
   if (shot === "bad") return fail("That picture didn't work. Try another screenshot.");
@@ -38,6 +36,11 @@ export async function reportScore(matchId: number, _: FormState, data: FormData)
     const people = await tx.select({ id: entries.id, name: entries.name, userId: entries.userId }).from(entries).where(inArray(entries.id, [m.homeId, m.awayId]));
     const mine = people.find((p) => p.userId === me.id);
     if (!mine) return fail("Only the two players can report this score.");
+    if (m.stage === "table") Object.assign(said, { homePens: null, awayPens: null });
+    else if (!noShow) {
+      const problem = resultError({ kind: "score", home: home!, away: away!, homePens: said.homePens, awayPens: said.awayPens });
+      if (problem) return fail(problem);
+    }
     if (m.state === "done") return fail("The result is already in. Message the organiser if it's wrong.");
     if (!m.dueAt && m.playAt && m.state !== "live" && m.playAt.getTime() > Date.now()) return fail("You can report the score once the match has kicked off.");
     const rival = people.find((p) => p.id !== mine.id)!;

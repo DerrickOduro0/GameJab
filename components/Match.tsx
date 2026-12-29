@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { isBye, roundName } from "@/lib/cup";
+import { isBye } from "@/lib/cup";
+import { groupName } from "@/lib/league";
 import { lastDay } from "@/lib/days";
 import { formatDay, formatWhen } from "@/lib/format";
 import type { MatchView } from "@/lib/queries";
@@ -10,7 +11,7 @@ export const name = (m: MatchView, side: "home" | "away") => m[side]?.name ?? (i
 // When it's played: an agreed or set time if there is one, or else the last day.
 export const whenText = (m: Pick<MatchView, "playAt" | "dueAt">) => (m.playAt ? formatWhen(m.playAt) : m.dueAt ? `Play by ${formatDay(lastDay(m.dueAt))}` : "Time to be set");
 const note = (m: MatchView) =>
-  isBye(m) ? "Straight through" : m.state === "live" ? "Live" : m.walkover ? "No-show" : m.homePens !== null ? `Penalties ${m.homePens}–${m.awayPens}`
+  m.stage === "ko" && isBye(m) ? "Straight through" : m.state === "live" ? "Live" : m.walkover ? (m.winnerId ? "No-show" : "Not played") : m.homePens !== null ? `Penalties ${m.homePens}–${m.awayPens}`
     : m.state === "done" ? "Full time" : whenText(m);
 
 export function MatchBox({ m }: { m: MatchView }) {
@@ -28,8 +29,8 @@ export function MatchBox({ m }: { m: MatchView }) {
   return m.home && m.away ? <Link href={`/matches/${m.id}`} className={`box ${m.state}`}>{inside}</Link> : <div className={`box ${m.state}`}>{inside}</div>;
 }
 
-export function MatchRow({ m, rounds }: { m: MatchView; rounds?: number }) {
+export function MatchRow({ m, where = false, group = false }: { m: MatchView; where?: boolean; group?: boolean }) {
   const side = (s: "home" | "away") => <span className={`team ${m.winnerId && m.winnerId === (s === "home" ? m.homeId : m.awayId) ? "won" : ""}`}>{m[s] && <Crest name={m[s]!.name} look={m[s]!.look} size={22} />}{name(m, s)}</span>;
-  const inside = <>{side("home")}<b>{m.homeScore !== null ? `${m.homeScore}–${m.awayScore}` : "v"}</b>{side("away")}<small>{rounds ? `${roundName(m.round, rounds)}, ${note(m)}` : note(m)}</small></>;
+  const inside = <>{side("home")}<b>{m.homeScore !== null ? `${m.homeScore}–${m.awayScore}` : "v"}</b>{side("away")}<small>{where ? `${m.label}, ${note(m)}` : group && m.stage === "table" ? `${groupName(m.grp)}, ${note(m)}` : note(m)}</small></>;
   return <li>{m.home && m.away ? <Link className={`row ${m.state}`} href={`/matches/${m.id}`}>{inside}</Link> : <div className="row">{inside}</div>}</li>;
 }

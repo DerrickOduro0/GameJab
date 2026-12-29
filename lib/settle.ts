@@ -2,10 +2,10 @@ import "server-only";
 import { and, eq, gt, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
 import { endOfDay, lastDay, READY_BY, verdict, WARN } from "./days";
 import { getDb, type Tx } from "./db";
-import { cups, entries, matches, plans, scoreReports, users, type Match } from "./db/schema";
+import { cups, entries, matches, plans, scoreReports, type Match } from "./db/schema";
 import { formatDay, formatWhen } from "./format";
 import { notify } from "./notify";
-import { lockCup, recordResult, tellPlayers } from "./results";
+import { lockCup, recordResult, staffIds, tellPlayers } from "./results";
 
 const pair = async (tx: Tx, m: Match) => {
   const people = await tx.select({ id: entries.id, name: entries.name, userId: entries.userId }).from(entries).where(inArray(entries.id, [m.homeId!, m.awayId!]));
@@ -60,10 +60,14 @@ async function settle(tx: Tx, cupId: number, id: number) {
     tx.select({ userId: plans.userId }).from(plans).where(and(eq(plans.matchId, id), lte(plans.readyAt, new Date(m.dueAt.getTime() - READY_BY)))),
   ]);
   const isReady = (userId: number | null) => ready.some((r) => r.userId === userId);
-  const what = verdict({ knockout: true, extended: m.extended, reports: said.length, live: m.state === "live", accounts: home.userId !== null && away.userId !== null, homeReady: isReady(home.userId), awayReady: isReady(away.userId) });
+  const what = verdict({ knockout: m.stage === "ko", extended: m.extended, reports: said.length, live: m.state === "live", accounts: home.userId !== null && away.userId !== null, homeReady: isReady(home.userId), awayReady: isReady(away.userId) });
 
   if (what === "home" || what === "away") {
     await recordResult(tx, cupId, id, { kind: "walkover", winner: what }, { userId: null, how: "settled at the deadline" });
+  } else if (what === "draw") {
+    await recordResult(tx, cupId, id, { kind: "score", home: 0, away: 0, homePens: null, awayPens: null }, { userId: null, how: "both were ready but didn't play in time" });
+  } else if (what === "none") {
+    await recordResult(tx, cupId, id, { kind: "void" }, { userId: null, how: "neither was ready by the deadline" });
   } else if (what === "extra") {
     const dueAt = endOfDay(m.dueAt);
     await tx.update(matches).set({ dueAt, extended: true, warnedAt: null }).where(eq(matches.id, id));
@@ -71,9 +75,8 @@ async function settle(tx: Tx, cupId: number, id: number) {
     await tellPlayers(tx, m, (rival) => `You and ${rival} were both ready, so you have one extra day. Play by the end of ${formatDay(lastDay(dueAt))}.`);
   } else {
     await tx.update(matches).set({ chasedAt: new Date() }).where(eq(matches.id, id));
-    const team = (await tx.select({ id: users.id }).from(users).where(inArray(users.role, ["organiser", "co_organiser"]))).map((u) => u.id);
     const why = said.length ? "only has one side's word" : !m.extended && !ready.length ? "wasn't played and neither player was ready" : "wasn't played";
-    await notify(tx, team, `${home.name} v ${away.name} in ${cup.name} ${why}. The deadline has passed, so please decide it.`, `/organiser/cups/${cupId}`);
+    await notify(tx, await staffIds(tx), `${home.name} v ${away.name} in ${cup.name} ${why}. The deadline has passed, so please decide it.`, `/organiser/cups/${cupId}`);
   }
 }
 

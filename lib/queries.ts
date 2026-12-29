@@ -2,6 +2,8 @@ import "server-only";
 import { and, asc, count, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { cache } from "react";
 import { getDb } from "./db";
+import { isBye, roundName } from "./cup";
+import { groupName, hasTable, standings, type Format, type Row } from "./league";
 import { defaultLook, type Look } from "./look";
 import { cups, entries, matches, posts, settings, users, videos, type Cup, type Match, type Settings } from "./db/schema";
 
@@ -11,8 +13,18 @@ export type Player = { id: number; name: string; username: string | null; look: 
 
 // Someone with an account keeps the same look everywhere, even if their in-game name differs.
 const lookFor = (username: string | null, look: Look | null) => look ?? (username ? defaultLook(username) : null);
-export type MatchView = Omit<Match, "cupId"> & { home: Player | null; away: Player | null };
-export type CupView = { cup: Cup; players: Player[]; matches: MatchView[]; rounds: number; champion: Player | null };
+// `label` says where a match belongs, like "Semi-finals" or "Group B, matchday 2".
+export type MatchView = Omit<Match, "cupId"> & { home: Player | null; away: Player | null; label: string };
+export type TableView = { name: string; rows: (Row & { player: Player; out: boolean })[] };
+// `rounds` counts knockout rounds, and `days` counts matchdays in the league or groups.
+export type CupView = { cup: Cup; players: Player[]; matches: MatchView[]; rounds: number; days: number; tables: TableView[]; champion: Player | null };
+
+export function matchLabel(f: Format, m: Pick<Match, "stage" | "round" | "grp">, rounds: number, playOff: boolean) {
+  if (m.stage === "table") return `${f.kind === "groups" || f.kind === "groups_knockout" ? `${groupName(m.grp)}, matchday` : "Matchday"} ${m.round + 1}`;
+  return playOff && m.round === 0 ? "Play-off" : roundName(m.round, rounds);
+}
+// After a table, a knockout whose first round lets some players skip it is a play-off.
+export const isPlayOff = (f: Format, ko: Pick<Match, "round" | "homeId" | "awayId">[]) => hasTable(f) && ko.some((m) => m.round === 0 && isBye(m));
 
 export const getSettings = cache(async (): Promise<Settings> => {
   const [row] = await (await getDb()).select().from(settings);
@@ -22,16 +34,23 @@ export const getSettings = cache(async (): Promise<Settings> => {
 export async function viewCup(cup: Cup): Promise<CupView> {
   const db = await getDb();
   const [people, rows] = await Promise.all([
-    db.select({ id: entries.id, name: entries.name, username: users.username, look: users.look }).from(entries).leftJoin(users, eq(users.id, entries.userId))
+    db.select({ id: entries.id, name: entries.name, username: users.username, look: users.look, grp: entries.grp, outAt: entries.outAt }).from(entries).leftJoin(users, eq(users.id, entries.userId))
       .where(and(eq(entries.cupId, cup.id), eq(entries.status, "approved"))).orderBy(asc(entries.createdAt), asc(entries.id)),
-    db.select().from(matches).where(eq(matches.cupId, cup.id)).orderBy(asc(matches.round), asc(matches.slot)),
+    db.select().from(matches).where(eq(matches.cupId, cup.id)).orderBy(desc(matches.stage), asc(matches.round), asc(matches.slot)),
   ]);
-  const players = people.map((p) => ({ ...p, look: lookFor(p.username, p.look) }));
+  const players = people.map(({ id, name, username, look }) => ({ id, name, username, look: lookFor(username, look) }));
   const byId = new Map(players.map((p) => [p.id, p]));
   const find = (id: number | null) => (id === null ? null : (byId.get(id) ?? null));
-  const list = rows.map(({ cupId: _, ...m }) => ({ ...m, home: find(m.homeId), away: find(m.awayId) }));
-  const final = list.at(-1);
-  return { cup, players, matches: list, rounds: final ? final.round + 1 : 0, champion: find(final?.winnerId ?? null) };
+  const ko = rows.filter((m) => m.stage === "ko"), table = rows.filter((m) => m.stage === "table");
+  const rounds = ko.length ? ko.at(-1)!.round + 1 : 0, playOff = isPlayOff(cup.format, ko);
+  const list = rows.map(({ cupId: _, ...m }) => ({ ...m, home: find(m.homeId), away: find(m.awayId), label: matchLabel(cup.format, m, rounds, playOff) }));
+  const out = new Set(people.filter((p) => p.outAt).map((p) => p.id));
+  const groups = table.length ? Math.max(...people.map((p) => p.grp)) + 1 : 0;
+  const tables = Array.from({ length: groups }, (_, g) => ({
+    name: cup.format.kind === "league" || cup.format.kind === "swiss" ? "Table" : groupName(g),
+    rows: standings(cup.format, people.filter((p) => p.grp === g).map((p) => p.id).sort((a, b) => a - b), table.filter((m) => m.grp === g), out).map((r) => ({ ...r, player: byId.get(r.id)!, out: out.has(r.id) })),
+  }));
+  return { cup, players, matches: list, rounds, days: table.length ? table.at(-1)!.round + 1 : 0, tables, champion: find(cup.championId) };
 }
 
 export const getCup = cache(async (slug: string) => {
@@ -44,12 +63,10 @@ export const listCups = cache(async () => {
   const [rows, counts, finals] = await Promise.all([
     db.select().from(cups).where(ne(cups.status, "draft")).orderBy(desc(cups.createdAt)),
     db.select({ cupId: entries.cupId, n: count() }).from(entries).where(eq(entries.status, "approved")).groupBy(entries.cupId),
-    db.select({ cupId: matches.cupId, round: matches.round, name: entries.name }).from(matches)
-      .innerJoin(cups, and(eq(cups.id, matches.cupId), eq(cups.status, "finished")))
-      .innerJoin(entries, eq(entries.id, matches.winnerId)).orderBy(asc(matches.round)),
+    db.select({ cupId: cups.id, name: entries.name }).from(cups).innerJoin(entries, eq(entries.id, cups.championId)).where(eq(cups.status, "finished")),
   ]);
   const players = new Map(counts.map((c) => [c.cupId, c.n]));
-  const champions = new Map(finals.map((f) => [f.cupId, f.name])); // the last round wins
+  const champions = new Map(finals.map((f) => [f.cupId, f.name]));
   return rows.map((cup) => ({ cup, players: players.get(cup.id) ?? 0, champion: champions.get(cup.id) ?? null }));
 });
 
@@ -66,11 +83,11 @@ export const getFeaturedCup = cache(async () => {
 export const listVideos = cache(async (limit = 60) =>
   (await getDb()).select().from(videos).orderBy(desc(videos.createdAt), desc(videos.id)).limit(limit));
 
-export type Standing = { name: string; username: string | null; look: Look | null; cups: number; titles: number; played: number; won: number; lost: number; scored: number; conceded: number };
+export type Standing = { name: string; username: string | null; look: Look | null; cups: number; titles: number; played: number; won: number; drawn: number; lost: number; scored: number; conceded: number };
 
 export const getLeaderboard = cache(async (): Promise<{ sample: boolean; table: Standing[] }> => {
   const db = await getDb();
-  const shown = await db.select({ id: cups.id, status: cups.status, sample: cups.sample }).from(cups).where(inArray(cups.status, ["live", "finished"]));
+  const shown = await db.select({ id: cups.id, status: cups.status, sample: cups.sample, championId: cups.championId }).from(cups).where(inArray(cups.status, ["live", "finished"]));
   const real = shown.filter((c) => !c.sample);
   const used = real.length ? real : shown;
   if (!used.length) return { sample: false, table: [] };
@@ -85,7 +102,7 @@ export const getLeaderboard = cache(async (): Promise<{ sample: boolean; table: 
   const byEntry = new Map<number, Standing>();
   for (const p of people) {
     const key = p.userId ? `user ${p.userId}` : `name ${p.nameKey}`;
-    const s = table.get(key) ?? { name: p.name, username: p.username, look: lookFor(p.username, p.look), cups: 0, titles: 0, played: 0, won: 0, lost: 0, scored: 0, conceded: 0 };
+    const s = table.get(key) ?? { name: p.name, username: p.username, look: lookFor(p.username, p.look), cups: 0, titles: 0, played: 0, won: 0, drawn: 0, lost: 0, scored: 0, conceded: 0 };
     s.name = p.name; // the newest name they played under
     s.cups++;
     table.set(key, s);
@@ -95,13 +112,15 @@ export const getLeaderboard = cache(async (): Promise<{ sample: boolean; table: 
     const home = byEntry.get(m.homeId ?? 0);
     const away = byEntry.get(m.awayId ?? 0);
     if (m.state !== "done" || !home || !away) continue; // a bye is not a match played
-    const [w, l] = m.winnerId === m.homeId ? [home, away] : [away, home];
-    home.played++; away.played++; w.won++; l.lost++;
+    home.played++; away.played++;
+    if (m.homeScore === null && m.winnerId === null) { home.lost++; away.lost++; } // neither turned up
+    else if (m.winnerId === null) { home.drawn++; away.drawn++; }
+    else { const [w, l] = m.winnerId === m.homeId ? [home, away] : [away, home]; w.won++; l.lost++; }
     home.scored += m.homeScore ?? 0; home.conceded += m.awayScore ?? 0;
     away.scored += m.awayScore ?? 0; away.conceded += m.homeScore ?? 0;
   }
   for (const c of used.filter((x) => x.status === "finished")) {
-    const winner = byEntry.get(games.findLast((m) => m.cupId === c.id)?.winnerId ?? 0);
+    const winner = byEntry.get(c.championId ?? 0);
     if (winner) winner.titles++;
   }
   const rows = [...table.values()].filter((s) => s.played > 0).sort((a, b) =>
@@ -118,7 +137,7 @@ export const getMatch = cache(async (id: number) => {
   return match ? { view, match } : null;
 });
 
-export type ScoreCard = { match: MatchView; cup: string; rounds: number };
+export type ScoreCard = { match: MatchView; cup: string };
 
 // The strip along the top of the home page: live first, then what's next, then the latest results.
 export const getScores = cache(async (): Promise<ScoreCard[]> => {
@@ -126,10 +145,13 @@ export const getScores = cache(async (): Promise<ScoreCard[]> => {
   const real = all.filter((c) => !c.cup.sample);
   const views = await Promise.all((real.some((c) => c.cup.status === "live" || c.cup.status === "finished") ? real : all)
     .filter((c) => c.cup.status === "live" || c.cup.status === "finished").slice(0, 3).map((c) => viewCup(c.cup)));
-  const cards = views.flatMap((v) => v.matches.filter((m) => m.home && m.away).map((match) => ({ match, cup: v.cup.name, rounds: v.rounds })));
+  const cards = views.flatMap((v) => v.matches.filter((m) => m.home && m.away).map((match) => ({ match, cup: v.cup.name })));
   const rank = { live: 0, scheduled: 1, done: 2 };
   const time = (c: ScoreCard) => (c.match.playAt ?? c.match.dueAt)?.getTime() ?? 0;
-  return cards.sort((a, b) => rank[a.match.state] - rank[b.match.state] || (a.match.state === "done" ? time(b) - time(a) : time(a) - time(b))).slice(0, 14);
+  const sorted = cards.sort((a, b) => rank[a.match.state] - rank[b.match.state] || (a.match.state === "done" ? time(b) - time(a) || b.match.round - a.match.round : time(a) - time(b)));
+  // A league has far more matches to come than fit, so results always keep some room.
+  const next = sorted.filter((c) => c.match.state !== "done"), past = sorted.filter((c) => c.match.state === "done");
+  return [...next.slice(0, Math.max(8, 14 - past.length)), ...past].slice(0, 14);
 });
 
 export const getPulse = cache(async () => {

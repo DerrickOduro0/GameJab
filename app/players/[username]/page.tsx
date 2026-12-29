@@ -43,7 +43,7 @@ export default async function Page(props: Props) {
       </div></section>
       <section className="band"><div className="in lane">
         <dl className="stats">{([["titles", stats.titles], ["cups", stats.cups], ["played", stats.played], ["won", stats.won], ["goals", stats.goals]] as const).map(([k, v]) => <div key={k}><dd>{v}</dd><dt>{v === 1 ? k.replace(/s$/, "") : k}</dt></div>)}</dl>
-        {form.length > 0 && <div className="card"><h2>Recent form</h2><p className="wl">{form.map((won, i) => <b key={i} className={won ? "w" : "l"}>{won ? "W" : "L"}</b>)}</p></div>}
+        {form.length > 0 && <div className="card"><h2>Recent form</h2><p className="wl">{form.map((x, i) => <b key={i} className={x.toLowerCase()}>{x}</b>)}</p></div>}
         <div className="card"><h2>Cups</h2>{cups.length ? <ul className="people">{cups.map((c) => <li key={c.entryId}><Link href={`/cups/${c.slug}`}>{c.name}</Link><span className="team">{c.champion ? <><Trophy size={20} /><b>Champion</b></> : STATUS[c.status]}</span></li>)}</ul> : <><p>{mine ? "You haven't played a cup yet." : "No cups yet."}</p>{mine && <Link className="btn small" href="/cups">Find a cup</Link>}</>}</div>
       </div></section>
     </>

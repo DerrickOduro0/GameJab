@@ -7,12 +7,13 @@ import { OWN, ownMatch } from "@/lib/own";
 import { requireCupStaff, requireOrganiser } from "@/lib/auth";
 import { buildBracket, type Result } from "@/lib/cup";
 import { getDb, type Tx } from "@/lib/db";
-import { cups, entries, matches, settings, videos } from "@/lib/db/schema";
-import { cupForm, done, fail, fields, firstError, localTime, registerForm, scoreForm, settingsForm, streamLink, videoForm, type FormState } from "@/lib/forms";
+import { cups, entries, matches, settings, videos, styles } from "@/lib/db/schema";
+import { cupForm, formatForm, done, fail, fields, firstError, localTime, registerForm, scoreForm, settingsForm, streamLink, videoForm, type FormState } from "@/lib/forms";
 import { deadline, endOfDay, lastDay } from "@/lib/days";
 import { formatDay, formatWhen, fromLocalInput } from "@/lib/format";
 import { notify } from "@/lib/notify";
-import { cupMatches, lockCup, recordResult, tellPlayers, type By } from "@/lib/results";
+import { buildTable, drawProblem, groupOf, hasTable, matchCount, type Format } from "@/lib/league";
+import { cupMatches, leaveTable, lockCup, openKnockout, recordResult, rejoinTable, tellPlayers, type By } from "@/lib/results";
 import { readShot } from "@/lib/shot";
 import { clearSample, fillSample } from "@/lib/sample";
 import { videoProblem } from "@/lib/video-check";
@@ -39,15 +40,33 @@ async function freeSlug(tx: Tx, name: string) {
   }
 }
 
+const tooBig = (f: Format, players: number) => (matchCount(f, players) > 1000 ? `That's ${matchCount(f, players)} matches. Choose fewer players, or play each other once.` : null);
+
+// Keeps a set-up under its name, or replaces the one that already has it.
+async function saveStyle(cup: { styleName: string; roundDays: number; rules: string }, format: Format, data: FormData) {
+  if (data.get("saveStyle") !== "on" || !cup.styleName) return;
+  const set = { format, roundDays: cup.roundDays, rules: cup.rules };
+  await (await getDb()).insert(styles).values({ name: cup.styleName, ...set }).onConflictDoUpdate({ target: styles.name, set });
+}
+export async function deleteStyle(id: number): Promise<FormState> {
+  await requireCupStaff();
+  const gone = await (await getDb()).delete(styles).where(eq(styles.id, id)).returning({ name: styles.name });
+  refresh();
+  return gone.length ? done("Style removed. Competitions that used it aren't changed.") : fail("That style is already gone.");
+}
+
 export async function createCup(_: FormState, data: FormData): Promise<FormState> {
   await requireCupStaff();
   const form = cupForm.safeParse(fields(data));
   if (!form.success) return firstError(form.error);
+  const format = formatForm.safeParse(fields(data));
+  if (!format.success) return firstError(format.error);
   if (past(form.data.startsAt)) return fail(PAST);
-  const problem = await videoProblem(form.data.streamUrl);
+  const problem = tooBig(format.data, form.data.capacity) ?? (await videoProblem(form.data.streamUrl));
   if (problem) return fail(problem);
+  await saveStyle(form.data, format.data, data);
   const id = await (await getDb()).transaction(async (tx) =>
-    (await tx.insert(cups).values({ ...form.data, slug: await freeSlug(tx, form.data.name) }).returning({ id: cups.id }))[0].id);
+    (await tx.insert(cups).values({ ...form.data, format: format.data, slug: await freeSlug(tx, form.data.name) }).returning({ id: cups.id }))[0].id);
   refresh();
   redirect(`/organiser/cups/${id}`);
 }
@@ -56,16 +75,20 @@ export async function updateCup(id: number, _: FormState, data: FormData): Promi
   await requireCupStaff();
   const form = cupForm.safeParse(fields(data));
   if (!form.success) return firstError(form.error);
-  const problem = await videoProblem(form.data.streamUrl);
+  const format = formatForm.safeParse(fields(data));
+  if (!format.success) return firstError(format.error);
+  const problem = tooBig(format.data, form.data.capacity) ?? (await videoProblem(form.data.streamUrl));
   if (problem) return fail(problem);
+  await saveStyle(form.data, format.data, data);
   const result = await (await getDb()).transaction(async (tx) => {
     const cup = await lockCup(tx, id);
     if (!cup) return fail("That cup no longer exists.");
+    const drawn = cup.status === "live" || cup.status === "finished"; // the style is fixed once the draw is made
     const [{ n }] = await tx.select({ n: count() }).from(entries).where(and(eq(entries.cupId, id), ne(entries.status, "declined")));
     if (form.data.capacity < n) return fail(`There are already ${n} entries, so the cup can't be smaller than that.`);
     const moved = form.data.startsAt?.getTime() !== cup.startsAt?.getTime();
     if (moved && past(form.data.startsAt) && (cup.status === "draft" || cup.status === "open" || cup.status === "closed")) return fail(PAST);
-    await tx.update(cups).set({ ...form.data, ...(moved && { warnedAt: null }) }).where(eq(cups.id, id));
+    await tx.update(cups).set({ ...form.data, ...(!drawn && { format: format.data }), ...(drawn && { roundDays: cup.roundDays }), ...(moved && { warnedAt: null }) }).where(eq(cups.id, id));
     return done("Details saved.");
   });
   refresh();
@@ -132,14 +155,25 @@ export async function makeDraw(cupId: number): Promise<FormState> {
     const cup = await lockCup(tx, cupId);
     if (!cup || cup.status === "live" || cup.status === "finished") return fail("The draw has already been made.");
     const players = await tx.select({ id: entries.id, userId: entries.userId }).from(entries).where(and(eq(entries.cupId, cupId), eq(entries.status, "approved")));
-    if (players.length < 2) return fail("Confirm at least two players first.");
+    const problem = drawProblem(cup.format, players.length);
+    if (problem) return fail(problem);
     const due = cup.roundDays ? deadline(cup.roundDays, cup.startsAt ?? new Date()) : null;
-    await tx.insert(matches).values(buildBracket(shuffle(players.map((p) => p.id))).map(({ id: _, ...m }) => ({
-      ...m, cupId, playAt: m.round === 0 && !cup.roundDays ? cup.startsAt : null, dueAt: cup.roundDays && m.homeId !== null && m.awayId !== null && m.state !== "done" ? due : null,
+    const order = shuffle(players.map((p) => p.id));
+    if (hasTable(cup.format)) {
+      for (const [i, id] of order.entries()) await tx.update(entries).set({ grp: groupOf(cup.format, i), outAt: null }).where(eq(entries.id, id));
+      const slots = new Map<number, number>();
+      const rows = buildTable(cup.format, order).map((m) => {
+        const slot = slots.get(m.round) ?? 0;
+        slots.set(m.round, slot + 1);
+        return { ...m, cupId, stage: "table" as const, slot, playAt: m.round === 0 && !cup.roundDays ? cup.startsAt : null, dueAt: due && (m.round ? endOfDay(due, m.round * cup.roundDays - 1) : due) };
+      });
+      for (let i = 0; i < rows.length; i += 400) await tx.insert(matches).values(rows.slice(i, i + 400));
+    } else await tx.insert(matches).values(buildBracket(order).map(({ id: _, ...m }) => ({
+      ...m, cupId, playAt: m.round === 0 && !cup.roundDays ? cup.startsAt : null, dueAt: m.homeId !== null && m.awayId !== null && m.state !== "done" ? due : null,
     })));
-    await tx.update(cups).set({ status: "live" }).where(eq(cups.id, cupId));
+    await tx.update(cups).set({ status: "live", championId: null }).where(eq(cups.id, cupId));
     await notify(tx, players.map((p) => p.userId), `The draw for ${cup.name} is out. See who you play first${due ? `, and play by the end of ${formatDay(lastDay(due))}` : ""}.`, `/cups/${cup.slug}`);
-    return done("The draw is made and the bracket is live.");
+    return done(hasTable(cup.format) ? "The draw is made and the table is live." : "The draw is made and the bracket is live.");
   });
   refresh();
   return result;
@@ -151,15 +185,42 @@ export async function undoDraw(cupId: number): Promise<FormState> {
     const cup = await lockCup(tx, cupId);
     if (!cup || (cup.status !== "live" && cup.status !== "finished")) return fail("There is no draw to undo.");
     await tx.delete(matches).where(eq(matches.cupId, cupId));
-    await tx.update(cups).set({ status: "closed" }).where(eq(cups.id, cupId));
+    await tx.update(entries).set({ grp: 0, outAt: null }).where(eq(entries.cupId, cupId));
+    await tx.update(cups).set({ status: "closed", championId: null }).where(eq(cups.id, cupId));
     return done("The draw and its results were removed.");
   });
   refresh();
   return result;
 }
 
+const inTx = async (work: (tx: Tx) => Promise<FormState>) => { const result = await (await getDb()).transaction(work); refresh(); return result; };
+
+export async function startKnockout(cupId: number): Promise<FormState> {
+  await requireCupStaff();
+  return inTx((tx) => openKnockout(tx, cupId));
+}
+export async function undoKnockout(cupId: number): Promise<FormState> {
+  await requireOrganiser();
+  return inTx(async (tx) => {
+    const cup = await lockCup(tx, cupId);
+    if (!cup || !hasTable(cup.format)) return fail("There's no knockout to undo.");
+    const gone = await tx.delete(matches).where(and(eq(matches.cupId, cupId), eq(matches.stage, "ko"))).returning({ id: matches.id });
+    if (!gone.length) return fail("There's no knockout to undo.");
+    await tx.update(cups).set({ status: "live", championId: null }).where(eq(cups.id, cupId));
+    return done("The knockout was removed. You can correct the table now.");
+  });
+}
+// A co-organiser who is also playing can't take rivals out or put them back.
+export async function setOut(cupId: number, entryId: number, out: boolean): Promise<FormState> {
+  const me = await requireCupStaff();
+  return inTx(async (tx) => {
+    if (me.role !== "organiser" && (await tx.select({ id: entries.id }).from(entries).where(and(eq(entries.cupId, cupId), eq(entries.userId, me.id), eq(entries.status, "approved")))).length) return fail("You're playing in this one, so the organiser has to do that.");
+    return out ? leaveTable(tx, cupId, entryId, me.id) : rejoinTable(tx, cupId, entryId, me.id);
+  });
+}
+
 // The organiser's own deadline for a round, or for one match. It also clears earlier warnings.
-export async function setDeadline(cupId: number, at: { round: number } | { match: number }, _: FormState, data: FormData): Promise<FormState> {
+export async function setDeadline(cupId: number, at: { stage: "table" | "ko"; round: number } | { match: number }, _: FormState, data: FormData): Promise<FormState> {
   await requireCupStaff();
   const day = fromLocalInput(`${data.get("day")}T12:00`);
   if (!day) return fail("Choose a day.");
@@ -168,7 +229,7 @@ export async function setDeadline(cupId: number, at: { round: number } | { match
   const n = await (await getDb()).transaction(async (tx) => {
     const cup = await lockCup(tx, cupId);
     if (!cup?.roundDays) return -1;
-    const changed = await tx.update(matches).set({ dueAt, warnedAt: null, chasedAt: null, extended: false }).where(and(eq(matches.cupId, cupId), "round" in at ? eq(matches.round, at.round) : eq(matches.id, at.match), ne(matches.state, "done"), isNotNull(matches.homeId), isNotNull(matches.awayId))).returning();
+    const changed = await tx.update(matches).set({ dueAt, warnedAt: null, chasedAt: null, extended: false }).where(and(eq(matches.cupId, cupId), "round" in at ? and(eq(matches.stage, at.stage), eq(matches.round, at.round)) : eq(matches.id, at.match), ne(matches.state, "done"), isNotNull(matches.homeId), isNotNull(matches.awayId))).returning();
     for (const m of changed) await tellPlayers(tx, m, (rival) => `You have until the end of ${formatDay(lastDay(dueAt))} to play ${rival}.`);
     return changed.length;
   });
@@ -176,12 +237,12 @@ export async function setDeadline(cupId: number, at: { round: number } | { match
   return n > 0 ? done("Deadline saved, and the players have been told.") : fail(n < 0 ? "This cup uses set kick-off times." : "There's nothing left to play there.");
 }
 
-export async function setRoundTime(cupId: number, round: number, _: FormState, data: FormData): Promise<FormState> {
+export async function setRoundTime(cupId: number, stage: "table" | "ko", round: number, _: FormState, data: FormData): Promise<FormState> {
   await requireCupStaff();
   const time = localTime.safeParse(data.get("playAt") ?? "");
   if (!time.success) return firstError(time.error);
   await (await getDb()).transaction(async (tx) => {
-    const changed = await tx.update(matches).set({ playAt: time.data, remindedAt: null }).where(and(eq(matches.cupId, cupId), eq(matches.round, round), ne(matches.state, "done"))).returning();
+    const changed = await tx.update(matches).set({ playAt: time.data, remindedAt: null }).where(and(eq(matches.cupId, cupId), eq(matches.stage, stage), eq(matches.round, round), ne(matches.state, "done"))).returning();
     if (time.data) for (const m of changed) await tellPlayers(tx, m, (rival) => `Your match against ${rival} kicks off ${formatWhen(time.data!)}.`);
   });
   refresh();

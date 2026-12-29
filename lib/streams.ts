@@ -1,9 +1,9 @@
 import "server-only";
-import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, notInArray, or } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { cache } from "react";
 import { getMe } from "./auth";
-import { roundName } from "./cup";
+import { isPlayOff, matchLabel } from "./queries";
 import { getDb } from "./db";
 import { youtubeId } from "./video";
 import { blocks, cups, entries, matches, streams, users } from "./db/schema";
@@ -13,9 +13,9 @@ export type Live = { key: string; title: string; by: string; username: string | 
 
 const home = alias(entries, "home"), away = alias(entries, "away");
 const games = async () => (await getDb())
-  .select({ id: matches.id, round: matches.round, state: matches.state, playAt: matches.playAt, matchUrl: matches.streamUrl, cupUrl: cups.streamUrl, cup: cups.name, cupId: cups.id, home: home.name, away: away.name })
+  .select({ id: matches.id, state: matches.state, playAt: matches.playAt, matchUrl: matches.streamUrl, cupUrl: cups.streamUrl, cup: cups.name, cupId: cups.id, home: home.name, away: away.name })
   .from(matches).innerJoin(cups, and(eq(cups.id, matches.cupId), eq(cups.status, "live"))).innerJoin(home, eq(home.id, matches.homeId)).innerJoin(away, eq(away.id, matches.awayId))
-  .where(ne(matches.state, "done")).orderBy(asc(matches.playAt), asc(matches.id));
+  .where(ne(matches.state, "done")).orderBy(asc(sql`coalesce(${matches.playAt}, ${matches.dueAt})`), asc(matches.id));
 
 // Everything on air now: matches the organiser marked live, then players' own streams.
 export const listLive = cache(async (): Promise<Live[]> => {
@@ -42,10 +42,12 @@ export async function myMatches(userId: number) {
   const db = await getDb();
   const ids = (await db.select({ id: entries.id }).from(entries).where(eq(entries.userId, userId))).map((e) => e.id);
   if (!ids.length) return [];
-  const rounds = new Map<number, number>();
-  const mine = await db.select({ id: matches.id, round: matches.round, cupId: matches.cupId, cup: cups.name, home: home.name, away: away.name }).from(matches)
+  const mine = await db.select({ id: matches.id, stage: matches.stage, grp: matches.grp, round: matches.round, cupId: matches.cupId, cup: cups.name, format: cups.format, home: home.name, away: away.name }).from(matches)
     .innerJoin(cups, eq(cups.id, matches.cupId)).innerJoin(home, eq(home.id, matches.homeId)).innerJoin(away, eq(away.id, matches.awayId))
-    .where(and(ne(matches.state, "done"), or(inArray(matches.homeId, ids), inArray(matches.awayId, ids))));
-  for (const m of mine.length ? await db.select({ cupId: matches.cupId, round: matches.round }).from(matches).where(inArray(matches.cupId, mine.map((m) => m.cupId))) : []) rounds.set(m.cupId, Math.max(rounds.get(m.cupId) ?? 0, m.round + 1));
-  return mine.map((m) => ({ id: m.id, label: `${m.home} v ${m.away}, ${m.cup} ${roundName(m.round, rounds.get(m.cupId)!).toLowerCase()}` }));
+    .where(and(ne(matches.state, "done"), or(inArray(matches.homeId, ids), inArray(matches.awayId, ids)))).orderBy(asc(matches.round)).limit(60);
+  const ko = mine.length ? await db.select({ cupId: matches.cupId, round: matches.round, homeId: matches.homeId, awayId: matches.awayId }).from(matches).where(and(eq(matches.stage, "ko"), inArray(matches.cupId, mine.map((m) => m.cupId)))) : [];
+  return mine.map((m) => {
+    const here = ko.filter((x) => x.cupId === m.cupId);
+    return { id: m.id, label: `${m.home} v ${m.away}, ${m.cup} ${matchLabel(m.format, m, Math.max(0, ...here.map((x) => x.round + 1)), isPlayOff(m.format, here)).toLowerCase()}` };
+  });
 }

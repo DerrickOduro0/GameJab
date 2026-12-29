@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import type { Look } from "../look";
+import { KNOCKOUT, type Format } from "../league";
 import { boolean, check, customType, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
 
 const when = (name: string) => timestamp(name, { withTimezone: true });
@@ -57,6 +58,9 @@ export const cups = pgTable("cups", {
   prize: text("prize").notNull().default(""),
   rules: text("rules").notNull().default(""),
   capacity: integer("capacity").notNull().default(16),
+  format: jsonb("format").$type<Format>().notNull().default(KNOCKOUT),
+  styleName: text("style_name").notNull().default(""), // the organiser's own name for this kind of competition
+  championId: integer("champion_id"), // the winning entry, once it's finished
   status: cupStatus("status").notNull().default("draft"),
   startsAt: when("starts_at"),
   roundDays: integer("round_days").notNull().default(0), // days to play each round, or 0 when the organiser sets kick-off times
@@ -74,12 +78,16 @@ export const entries = pgTable("entries", {
   nameKey: text("name_key").notNull(), // lower-case copy, so "Abc" and "abc" can't both enter
   phone: text("phone").notNull().default(""), // private: only the organiser pages read this
   status: entryStatus("status").notNull().default("pending"),
+  grp: integer("grp").notNull().default(0), // which group they were drawn into
+  outAt: when("out_at"), // when they were taken out of a league or group
   createdAt: createdAt(),
 }, (t) => [uniqueIndex("entries_cup_name").on(t.cupId, t.nameKey), uniqueIndex("entries_cup_user").on(t.cupId, t.userId)]);
 
 export const matches = pgTable("matches", {
   id: serial("id").primaryKey(),
   cupId: integer("cup_id").notNull().references(() => cups.id, { onDelete: "cascade" }),
+  stage: text("stage").$type<"table" | "ko">().notNull().default("ko"), // league and group matches, or the knockout
+  grp: integer("grp").notNull().default(0),
   round: integer("round").notNull(), // 0 is the first round
   slot: integer("slot").notNull(), // position in the round, from the top
   homeId: integer("home_id").references(() => entries.id),
@@ -98,7 +106,7 @@ export const matches = pgTable("matches", {
   warnedAt: when("warned_at"), // when players got the last warning before that
   chasedAt: when("chased_at"), // when organisers were asked to decide it
   extended: boolean("extended").notNull().default(false), // given one extra day
-}, (t) => [uniqueIndex("matches_place").on(t.cupId, t.round, t.slot), index("matches_state").on(t.state), index("matches_due").on(t.dueAt)]);
+}, (t) => [uniqueIndex("matches_place").on(t.cupId, t.stage, t.round, t.slot), index("matches_state").on(t.state), index("matches_due").on(t.dueAt)]);
 
 // One player's own plan for a match: a reminder, whether they're ready, and a time they've suggested.
 export const plans = pgTable("plans", {
@@ -108,6 +116,16 @@ export const plans = pgTable("plans", {
   readyAt: when("ready_at"),
   offerAt: when("offer_at"),
 }, (t) => [primaryKey({ columns: [t.matchId, t.userId] }), index("plans_remind").on(t.remindAt)]);
+
+// Competition set-ups the organiser saved to use again.
+export const styles = pgTable("styles", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(),
+  format: jsonb("format").$type<Format>().notNull(),
+  roundDays: integer("round_days").notNull(),
+  rules: text("rules").notNull().default(""),
+  createdAt: createdAt(),
+});
 
 // When the site last did a regular job, such as sending reminders.
 export const jobs = pgTable("jobs", { name: text("name").primaryKey(), ranAt: when("ran_at").notNull() });

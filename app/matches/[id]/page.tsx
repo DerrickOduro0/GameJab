@@ -8,7 +8,6 @@ import MatchPlan from "@/components/MatchPlan";
 import ScorePanel from "@/components/ScorePanel";
 import Thread from "@/components/Thread";
 import { Player } from "@/components/Video";
-import { roundName } from "@/lib/cup";
 import { name, whenText } from "@/components/Match";
 import { listLive } from "@/lib/streams";
 import { youtubeId } from "@/lib/video";
@@ -23,7 +22,7 @@ const load = async ({ params }: Props) => {
 
 export async function generateMetadata(props: Props): Promise<Metadata> {
   const found = await load(props);
-  return found ? { title: `${name(found.match, "home")} v ${name(found.match, "away")}`, description: `${roundName(found.match.round, found.view.rounds)} of ${found.view.cup.name}.` } : { title: "Match not found" };
+  return found ? { title: `${name(found.match, "home")} v ${name(found.match, "away")}`, description: `${found.match.label} of ${found.view.cup.name}.` } : { title: "Match not found" };
 }
 
 const Side = ({ m, side }: { m: MatchView; side: "home" | "away" }) => {
@@ -42,13 +41,13 @@ export default async function Page(props: Props) {
     <>
       {m.state !== "done" && <LiveRefresh seconds={m.state === "live" ? 15 : 60} />}
       <section className="cuphead plain"><div className="in slim">
-        <p className="meta"><Link href={`/cups/${view.cup.slug}`}>{view.cup.name}</Link><span>{roundName(m.round, view.rounds)}</span></p>
+        <p className="meta"><Link href={`/cups/${view.cup.slug}`}>{view.cup.name}</Link><span>{m.label}</span></p>
         <h1 className="tie"><Side m={m} side="home" /><b>{m.homeScore !== null ? `${m.homeScore}–${m.awayScore}` : "v"}</b><Side m={m} side="away" /></h1>
-        <p className="center">{m.state === "live" ? <b className="status live">Live</b> : m.state === "done" ? `${winner?.name} went through${m.walkover ? " by no-show" : m.homePens !== null ? `, ${m.homePens}–${m.awayPens} on penalties` : ""}.` : whenText(m)}</p>
+        <p className="center">{m.state === "live" ? <b className="status live">Live</b> : m.state === "done" ? !winner ? (m.homeScore === null ? "Not played, so both players lose." : "Draw") : `${winner.name} ${m.stage === "table" ? "won" : "went through"}${m.walkover ? " by no-show" : m.homePens !== null ? `, ${m.homePens}–${m.awayPens} on penalties` : ""}.` : whenText(m)}</p>
         {stream && <div className="frame"><Player url={stream} title="Match stream" live={m.state !== "done"} /></div>}
         <div className="acts">{stream && <a className="btn small line" href={stream} target="_blank" rel="noopener">Open on YouTube</a>}{own && !youtubeId(own.url) && <a className="btn small" href={own.url} target="_blank" rel="noopener">Watch {own.by} live on TikTok</a>}<Share title={`${name(m, "home")} v ${name(m, "away")}`} /></div>
       </div></section>
-      <section className="band"><div className="in slim"><MatchPlan m={m} /><ScorePanel m={m} /><Thread target={{ kind: "match", id: m.id }} path={`/matches/${m.id}`} /></div></section>
+      <section className="band"><div className="in slim"><MatchPlan m={m} days={view.cup.roundDays} /><ScorePanel m={m} /><Thread target={{ kind: "match", id: m.id }} path={`/matches/${m.id}`} /></div></section>
     </>
   );
 }

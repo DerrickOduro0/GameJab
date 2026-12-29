@@ -1,5 +1,4 @@
 import Link from "next/link";
-import { roundName } from "@/lib/cup";
 import { formatWhen } from "@/lib/format";
 import { isOverdue } from "@/lib/status";
 import type { CupView } from "@/lib/queries";
@@ -24,7 +23,7 @@ export function Scoreboard({ view }: { view: CupView }) {
   const live = m.state === "live";
   return (
     <div className="board">
-      <p>{live ? <b className="live">Live</b> : <b>Next match</b>} {roundName(m.round, view.rounds)}</p>
+      <p>{live ? <b className="live">Live</b> : <b>Next match</b>} {m.label}</p>
       <div className="versus">{[m.home, m.away].map((p) => <span key={p.id}><Crest name={p.name} look={p.look} size={52} />{p.name}</span>)}<i>v</i></div>
       {!live && m.playAt ? <><Countdown to={m.playAt.toISOString()} /><p>{formatWhen(m.playAt)}</p></> : !live && m.dueAt && <><Countdown to={m.dueAt.toISOString()} late="Result coming soon" label="Time left to play" /><p>{whenText(m)}</p></>}
       <Link className="btn" href={`/matches/${m.id}`}>{live ? "Watch and chat" : "Match page"}</Link>
@@ -37,5 +36,5 @@ export function ComingUp({ view, limit = 4 }: { view: CupView; limit?: number })
   const done = view.matches.filter((x) => x.homeScore !== null).reverse();
   const list = ready.length ? ready : done;
   if (!list.length) return null;
-  return <div className="card"><h3>{ready.length ? "Coming up" : "Latest results"}</h3><ul className="rows">{list.slice(0, limit).map((x) => <MatchRow key={x.id} m={x} rounds={view.rounds} />)}</ul></div>;
+  return <div className="card"><h3>{ready.length ? "Coming up" : "Latest results"}</h3><ul className="rows">{list.slice(0, limit).map((x) => <MatchRow key={x.id} m={x} where />)}</ul></div>;
 }
