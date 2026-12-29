@@ -38,7 +38,7 @@ export async function sendAlerts(ids: number[]) {
     const contact = SITE_URL.startsWith("https://") ? SITE_URL : "mailto:hello@example.com";
     await Promise.all(rows.map(async (r) => {
       try {
-        await sendNotification({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }, JSON.stringify({ body: r.text, href: r.href, tag: `n${r.id}` }),
+        await sendNotification({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }, JSON.stringify({ body: r.text, href: `/n/${r.id}`, tag: `n${r.id}` }),
           { vapidDetails: { subject: contact, publicKey: keys.publicKey, privateKey: keys.privateKey }, TTL: 6 * 3600, urgency: "high", timeout: 8000 });
       } catch (error) {
         const status = (error as { statusCode?: number }).statusCode;

@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { desc, eq } from "drizzle-orm";
-import Link from "next/link";
 import { markAllRead } from "@/app/actions/community";
 import Alerts from "@/components/Alerts";
 import { Ago } from "@/components/Bits";
@@ -19,7 +18,7 @@ export default async function Page() {
     <section className="band page"><div className="in slim">
       <div className="ends"><h1>Notifications</h1>{list.some((n) => !n.readAt) && <ActionButton className="btn small line" action={markAllRead}>Mark all as read</ActionButton>}</div>
       <Alerts username={me.username} publicKey={(await pushKeys()).publicKey} />
-      {list.length ? <ul className="notes">{list.map((n) => <li key={n.id} className={n.readAt ? undefined : "unread"}><Link href={n.href}>{n.text}<Ago date={n.createdAt} /></Link></li>)}</ul>
+      {list.length ? <ul className="notes">{list.map((n) => <li key={n.id} className={n.readAt ? undefined : "unread"}><a href={`/n/${n.id}`}>{n.text}<Ago date={n.createdAt} /></a></li>)}</ul>
         : <p className="empty">Nothing yet. Match times, results and replies show up here.</p>}
     </div></section>
   );

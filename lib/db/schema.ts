@@ -25,6 +25,7 @@ export const users = pgTable("users", {
   club: text("club").notNull().default(""), // the real club they support, as plain text
   phone: text("phone").notNull().default(""), // private: the player and the organiser only
   socialAlerts: boolean("social_alerts").notNull().default(true), // phone alerts for replies and comments
+  flagAlerts: boolean("flag_alerts").notNull().default(false), // told when the flag changes hands
   bannedUntil: when("banned_until"),
   banReason: text("ban_reason").notNull().default(""),
   createdAt: createdAt(),
@@ -86,7 +87,7 @@ export const entries = pgTable("entries", {
 export const matches = pgTable("matches", {
   id: serial("id").primaryKey(),
   cupId: integer("cup_id").notNull().references(() => cups.id, { onDelete: "cascade" }),
-  stage: text("stage").$type<"table" | "ko">().notNull().default("ko"), // league and group matches, or the knockout
+  stage: text("stage").$type<"table" | "ko" | "flag">().notNull().default("ko"), // league and group matches, or the knockout
   grp: integer("grp").notNull().default(0),
   round: integer("round").notNull(), // 0 is the first round
   slot: integer("slot").notNull(), // position in the round, from the top
@@ -126,6 +127,36 @@ export const styles = pgTable("styles", {
   rules: text("rules").notNull().default(""),
   createdAt: createdAt(),
 });
+
+// The flag: one player holds it until someone beats them. Its matches live in `matches` under one hidden cup, so they
+// get the same match page, screenshots and deadlines as any other.
+export const flagState = pgTable("flag_state", {
+  id: integer("id").primaryKey().default(1),
+  cupId: integer("cup_id").notNull().references(() => cups.id, { onDelete: "cascade" }),
+  paused: boolean("paused").notNull().default(false),
+}, (t) => [check("flag_one_row", sql`${t.id} = 1`)]);
+// Each time someone has held it. The one with no end is the holder now.
+export const flagReigns = pgTable("flag_reigns", {
+  id: serial("id").primaryKey(),
+  entryId: integer("entry_id").notNull().references(() => entries.id, { onDelete: "cascade" }),
+  how: text("how").notNull(),
+  defences: integer("defences").notNull().default(0),
+  startedAt: when("started_at").notNull().defaultNow(),
+  endedAt: when("ended_at"),
+}, (t) => [uniqueIndex("flag_one_holder").on(sql`(true)`).where(sql`${t.endedAt} is null`)]);
+export const flagQueue = pgTable("flag_queue", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().unique().references(() => users.id, { onDelete: "cascade" }),
+  entryId: integer("entry_id").notNull().references(() => entries.id, { onDelete: "cascade" }),
+});
+export const flagBouts = pgTable("flag_bouts", {
+  matchId: integer("match_id").primaryKey().references(() => matches.id, { onDelete: "cascade" }),
+  holderId: integer("holder_id").notNull().references(() => entries.id, { onDelete: "cascade" }),
+  challengerId: integer("challenger_id").notNull().references(() => entries.id, { onDelete: "cascade" }),
+  outcome: text("outcome").$type<"kept" | "taken" | "void">(), // empty while it's being played
+  startedAt: when("started_at").notNull().defaultNow(),
+  endedAt: when("ended_at"),
+}, (t) => [uniqueIndex("flag_one_bout").on(sql`(true)`).where(sql`${t.endedAt} is null`)]);
 
 // The latest messages from a YouTube live chat, shared by everyone watching. Cleared after a day.
 export type ChatLine = { id: string; name: string; text: string; tag?: string };

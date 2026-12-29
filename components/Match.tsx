@@ -29,8 +29,8 @@ export function MatchBox({ m }: { m: MatchView }) {
   return m.home && m.away ? <Link href={`/matches/${m.id}`} className={`box ${m.state}`}>{inside}</Link> : <div className={`box ${m.state}`}>{inside}</div>;
 }
 
-export function MatchRow({ m, where = false, group = false }: { m: MatchView; where?: boolean; group?: boolean }) {
+export function MatchRow({ m, where = false, group = false, cup }: { m: MatchView; where?: boolean; group?: boolean; cup?: string }) {
   const side = (s: "home" | "away") => <span className={`team ${m.winnerId && m.winnerId === (s === "home" ? m.homeId : m.awayId) ? "won" : ""}`}>{m[s] && <Crest name={m[s]!.name} look={m[s]!.look} size={22} />}{name(m, s)}</span>;
-  const inside = <>{side("home")}<b>{m.homeScore !== null ? `${m.homeScore}–${m.awayScore}` : "v"}</b>{side("away")}<small>{where ? `${m.label}, ${note(m)}` : group && m.stage === "table" ? `${groupName(m.grp)}, ${note(m)}` : note(m)}</small></>;
+  const inside = <>{side("home")}<b>{m.homeScore !== null ? `${m.homeScore}–${m.awayScore}` : "v"}</b>{side("away")}<small>{cup ? `${cup}, ${note(m)}` : where ? `${m.label}, ${note(m)}` : group && m.stage === "table" ? `${groupName(m.grp)}, ${note(m)}` : note(m)}</small></>;
   return <li>{m.home && m.away ? <Link className={`row ${m.state}`} href={`/matches/${m.id}`}>{inside}</Link> : <div className="row">{inside}</div>}</li>;
 }

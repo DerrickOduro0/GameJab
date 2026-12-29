@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import CupBracket from "@/components/CupBracket";
 import { LiveRefresh, Share } from "@/components/Live";
 import { MatchRow } from "@/components/Match";
@@ -29,6 +29,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function CupPage({ params }: Props) {
   const [view, live, me] = await Promise.all([getCup((await params).slug), listLive(), getMe()]);
   if (!view) notFound();
+  if (view.cup.format.kind === "flag") redirect("/flag");
   const { cup, players, matches, rounds, days, tables, champion } = view;
   // Each matchday or knockout round, newest stage first. The one being played is open.
   const parts = [...Array.from({ length: rounds }, (_, r) => ["ko", r] as const), ...Array.from({ length: days }, (_, r) => ["table", r] as const)]

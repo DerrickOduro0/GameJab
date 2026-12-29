@@ -2,7 +2,7 @@
 import { buildBracket, type BracketMatch } from "./cup.ts";
 
 export const KINDS = ["knockout", "league", "groups", "groups_knockout", "swiss"] as const;
-export type Kind = (typeof KINDS)[number];
+export type Kind = (typeof KINDS)[number] | "flag"; // the flag isn't a style anyone can choose
 export type Format = {
   kind: Kind;
   legs: 1 | 2; // league and groups: play everyone once or twice
@@ -14,8 +14,8 @@ export type Format = {
   misses: number; // out after this many no-shows, or 0 for never
 };
 export const KNOCKOUT: Format = { kind: "knockout", legs: 1, groups: 1, through: 0, games: 0, win: 3, draw: 1, loss: 0, tie: "goals", misses: 0 };
-export const KIND: Record<Kind, string> = { knockout: "knockout", league: "league", groups: "groups", groups_knockout: "groups and knockout", swiss: "Champions League style" };
-export const hasTable = (f: Format) => f.kind !== "knockout";
+export const KIND: Record<Kind, string> = { knockout: "knockout", league: "league", groups: "groups", groups_knockout: "groups and knockout", swiss: "Champions League style", flag: "the flag" };
+export const hasTable = (f: Format) => f.kind !== "knockout" && f.kind !== "flag";
 export const hasKnockout = (f: Format) => f.kind === "knockout" || f.kind === "groups_knockout" || f.kind === "swiss";
 export const groupName = (g: number) => `Group ${String.fromCharCode(65 + g)}`;
 
@@ -149,6 +149,7 @@ export function explain(f: Format, players: number): string {
   const s = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
   const legs = f.legs === 2 ? "home and away" : "once";
   if (f.kind === "knockout") return "One match per round. Lose and you're out.";
+  if (f.kind === "flag") return "Beat the holder and the flag is yours.";
   if (f.kind === "league") return `Everyone plays everyone ${legs}. Top of the table wins.`;
   if (f.kind === "groups") return `${s(f.groups, "group")}. Everyone in a group plays each other ${legs}. The top of each group wins it.`;
   if (f.kind === "groups_knockout") return `${s(f.groups, "group")}, playing each other ${legs}. The top ${f.through === 1 ? "player" : f.through} from each go through to the knockout.`;

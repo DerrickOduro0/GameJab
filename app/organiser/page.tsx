@@ -7,13 +7,14 @@ import Organiser from "@/components/Organiser";
 import { ActionButton } from "@/components/ui";
 import { requireCupStaff } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { realCup } from "@/lib/queries";
 import { isOverdue } from "@/lib/status";
 import { cups, entries, matches, scoreReports, users } from "@/lib/db/schema";
 
 const TILES = [
   ["New cup or league", "Choose a style, size and rules", "/organiser/cups/new"],
   ["New post", "Share news, then pin it to the top", "/community/new"],
-  ["Add a highlight", "A YouTube or TikTok link", "/organiser/videos"],
+  ["The flag", "Who holds it, and who's in line", "/organiser/flag"],
   ["People", "Your team, suspensions, password links", "/organiser/people"],
 ] as const;
 
@@ -22,7 +23,7 @@ export default async function Page() {
   if (!(await db.select({ id: users.id }).from(users).where(eq(users.role, "organiser")).limit(1)).length) redirect("/organiser/setup");
   const me = await requireCupStaff();
   const [list, waiting, approved, unsure] = await Promise.all([
-    db.select().from(cups).orderBy(desc(cups.createdAt)),
+    db.select().from(cups).where(realCup).orderBy(desc(cups.createdAt)),
     db.select({ cupId: entries.cupId, n: count() }).from(entries).where(eq(entries.status, "pending")).groupBy(entries.cupId),
     db.select({ cupId: entries.cupId, n: count() }).from(entries).where(eq(entries.status, "approved")).groupBy(entries.cupId),
     db.select({ cupId: matches.cupId, n: sql<number>`count(*)::int`, bad: sql<boolean>`bool_or(${scoreReports.noShow})` }).from(scoreReports).innerJoin(matches, and(eq(matches.id, scoreReports.matchId), ne(matches.state, "done"))).groupBy(matches.cupId, matches.id),

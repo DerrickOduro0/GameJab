@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Topic } from "@/lib/forms";
 import { hash, type Look } from "@/lib/look";
+import FlagMark from "./Flag";
 import { Avatar } from "./Avatar";
 
 export function Trophy({ size = 40, tone = "gold" }: { size?: number; tone?: "gold" | "silver" | "bronze" }) {
@@ -43,7 +44,7 @@ export function Role({ role }: { role: string | null }) {
 }
 export function Author({ name, role, look }: { name: string | null; role: string | null; look?: Look | null }) {
   if (!name) return <span>Deleted player</span>;
-  return <Link className="author" href={`/players/${name}`}><Avatar name={name} look={look} size={26} />{name}<Role role={role} /></Link>;
+  return <Link className="author" href={`/players/${name}`}><Avatar name={name} look={look} size={26} />{name}<FlagMark username={name} /><Role role={role} /></Link>;
 }
 
 const UNITS = [["y", 31_536_000], ["mo", 2_592_000], ["d", 86_400], ["h", 3600], ["min", 60]] as const;

@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { applyResult, isBye, resultError, type Result } from "./cup";
 import type { Tx } from "./db";
+import { afterBout } from "./flag";
 import { deadline, lastDay } from "./days";
 import { formatDay } from "./format";
 import { buildKnockout, hasKnockout, qualifiers, standings } from "./league";
@@ -23,7 +24,7 @@ export type By = { userId: number | null; how: string; shot?: Uint8Array | null 
 // A league match can also be lost by both, when neither player turned up.
 export type AnyResult = Result | { kind: "void" };
 const sayResult = (r: AnyResult, home: string, away: string) =>
-  r.kind === "void" ? "Both players lose" : r.kind === "walkover" ? `${r.winner === "home" ? home : away} by no-show` : `${r.home}–${r.away}${r.home === r.away && r.homePens !== null ? ` (${r.homePens}–${r.awayPens} on penalties)` : ""}`;
+  r.kind === "void" ? "Not played" : r.kind === "walkover" ? `${r.winner === "home" ? home : away} by no-show` : `${r.home}–${r.away}${r.home === r.away && r.homePens !== null ? ` (${r.homePens}–${r.awayPens} on penalties)` : ""}`;
 
 async function writeLog(tx: Tx, m: Match, result: AnyResult | null, by: By) {
   const names = new Map((await tx.select({ id: entries.id, name: entries.name }).from(entries).where(inArray(entries.id, [m.homeId!, m.awayId!]))).map((e) => [e.id, e.name]));
@@ -42,7 +43,16 @@ export async function recordResult(tx: Tx, cupId: number, matchId: number, resul
   const all = await cupMatches(tx, cupId);
   const match = all.find((m) => m.id === matchId);
   if (!match || match.homeId === null || match.awayId === null || (match.stage === "ko" && isBye(match))) return fail("Both players must be known first.");
+  if (match.stage === "flag") return flagResult(tx, cup, match, result, by);
   return match.stage === "table" ? tableResult(tx, cup, all, match, result, by) : knockoutResult(tx, cup, all.filter((m) => m.stage === "ko"), match, result, by);
+}
+
+async function flagResult(tx: Tx, cup: Cup, match: Match, result: AnyResult | null, by: By): Promise<FormState> {
+  if (!result || match.state === "done") return fail("The next match may already be on, so a flag result can't be changed. Hand the flag to the right player instead.");
+  const set = tableScore(match, result);
+  await tx.update(matches).set(set).where(eq(matches.id, match.id));
+  await writeLog(tx, match, result, by);
+  return done(`Result saved. ${await afterBout(tx, cup, { ...match, ...set })}`);
 }
 
 async function knockoutResult(tx: Tx, cup: Cup, before: Match[], match: Match, result: AnyResult | null, by: By): Promise<FormState> {

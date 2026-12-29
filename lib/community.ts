@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, ilike, isNull, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, isNull, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { cache } from "react";
 import { getDb } from "./db";
 import { blocks, comments, cups, entries, matches, notifications, posts, reports, users, votes } from "./db/schema";
@@ -78,9 +78,9 @@ export const getProfile = cache(async (username: string) => {
   if (!user) return null;
   const [played, games] = await Promise.all([
     db.select({ entryId: entries.id, cupId: cups.id, name: cups.name, slug: cups.slug, status: cups.status, startsAt: cups.startsAt, championId: cups.championId }).from(entries).innerJoin(cups, eq(cups.id, entries.cupId))
-      .where(and(eq(entries.userId, user.id), eq(entries.status, "approved"), sql`${cups.status} <> 'draft'`)).orderBy(desc(cups.createdAt)),
+      .where(and(eq(entries.userId, user.id), eq(entries.status, "approved"), sql`${cups.status} <> 'draft'`, sql`${cups.format}->>'kind' <> 'flag'`)).orderBy(desc(cups.createdAt)),
     db.select({ id: matches.id, cupId: matches.cupId, round: matches.round, winner: matches.winnerId, home: matches.homeId, away: matches.awayId, hs: matches.homeScore, as: matches.awayScore }).from(matches)
-      .innerJoin(entries, or(eq(entries.id, matches.homeId), eq(entries.id, matches.awayId))).where(and(eq(entries.userId, user.id), eq(matches.state, "done"))),
+      .innerJoin(entries, or(eq(entries.id, matches.homeId), eq(entries.id, matches.awayId))).where(and(eq(entries.userId, user.id), eq(matches.state, "done"), ne(matches.stage, "flag"))),
   ]);
   const mine = new Set(played.map((p) => p.entryId));
   const real = games.filter((g) => g.home !== null && g.away !== null);

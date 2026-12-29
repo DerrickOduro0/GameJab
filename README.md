@@ -34,6 +34,10 @@ New competition, choose a style, open sign-ups, confirm players, make the draw. 
 
 **Match days.** Each round lasts the number of days you choose and ends at midnight in `SITE_TIME_ZONE`. If a match isn't played, a player who said they were ready wins 3–0. If both were ready, a league match is a 0–0 draw and a knockout match gets one extra day. If neither was, a league match is lost by both, and a knockout match is yours to decide.
 
+## The flag
+
+One player holds the flag until someone beats them. Start it from **The flag** in the dashboard by choosing the first holder. After that it runs itself: players join a line, matches start one at a time, a win or a draw keeps the flag, and a holder who never says they're ready loses it to a challenger who does. Someone who loses waits 3 days before challenging the same player again, and a holder plays at most 2 flag matches a day (`lib/flag.ts`). Handing the flag to someone else is also how you fix a wrong result.
+
 ## Match reminders and phone alerts
 
 Alerts need HTTPS on the live site and nothing else: the keys are made on first use and kept in the database. On iPhone they only work once the site is added to the Home Screen.

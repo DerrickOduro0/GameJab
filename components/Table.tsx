@@ -1,10 +1,11 @@
 import Link from "next/link";
 import type { Standing } from "@/lib/queries";
+import FlagMark from "./Flag";
 import { Trophy } from "./Bits";
 import { Avatar } from "./Avatar";
 import { Crest } from "./Crest";
 
-const Name = ({ s }: { s: Standing }) => (s.username ? <Link href={`/players/${s.username}`}>{s.name}</Link> : <>{s.name}</>);
+const Name = ({ s }: { s: Standing }) => (s.username ? <><Link href={`/players/${s.username}`}>{s.name}</Link><FlagMark username={s.username} /></> : <>{s.name}</>);
 const TONES = ["gold", "silver", "bronze"] as const;
 
 export function Podium({ rows }: { rows: Standing[] }) {

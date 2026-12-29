@@ -8,6 +8,8 @@ import { defaultLook, type Look } from "./look";
 import { cups, entries, matches, posts, settings, users, videos, type Cup, type Match, type Settings } from "./db/schema";
 
 // Public reads. Nothing here selects a phone number.
+// The flag's matches sit in a cup of their own, which never shows in lists of cups.
+export const realCup = sql`${cups.format}->>'kind' <> 'flag'`;
 // `username` is set when the player has a GameJab account.
 export type Player = { id: number; name: string; username: string | null; look: Look | null };
 
@@ -20,6 +22,7 @@ export type TableView = { name: string; rows: (Row & { player: Player; out: bool
 export type CupView = { cup: Cup; players: Player[]; matches: MatchView[]; rounds: number; days: number; tables: TableView[]; champion: Player | null };
 
 export function matchLabel(f: Format, m: Pick<Match, "stage" | "round" | "grp">, rounds: number, playOff: boolean) {
+  if (m.stage === "flag") return "Flag match";
   if (m.stage === "table") return `${f.kind === "groups" || f.kind === "groups_knockout" ? `${groupName(m.grp)}, matchday` : "Matchday"} ${m.round + 1}`;
   return playOff && m.round === 0 ? "Play-off" : roundName(m.round, rounds);
 }
@@ -61,7 +64,7 @@ export const getCup = cache(async (slug: string) => {
 export const listCups = cache(async () => {
   const db = await getDb();
   const [rows, counts, finals] = await Promise.all([
-    db.select().from(cups).where(ne(cups.status, "draft")).orderBy(desc(cups.createdAt)),
+    db.select().from(cups).where(and(ne(cups.status, "draft"), realCup)).orderBy(desc(cups.createdAt)),
     db.select({ cupId: entries.cupId, n: count() }).from(entries).where(eq(entries.status, "approved")).groupBy(entries.cupId),
     db.select({ cupId: cups.id, name: entries.name }).from(cups).innerJoin(entries, eq(entries.id, cups.championId)).where(eq(cups.status, "finished")),
   ]);
@@ -87,7 +90,7 @@ export type Standing = { name: string; username: string | null; look: Look | nul
 
 export const getLeaderboard = cache(async (): Promise<{ sample: boolean; table: Standing[] }> => {
   const db = await getDb();
-  const shown = await db.select({ id: cups.id, status: cups.status, sample: cups.sample, championId: cups.championId }).from(cups).where(inArray(cups.status, ["live", "finished"]));
+  const shown = await db.select({ id: cups.id, status: cups.status, sample: cups.sample, championId: cups.championId }).from(cups).where(and(inArray(cups.status, ["live", "finished"]), realCup));
   const real = shown.filter((c) => !c.sample);
   const used = real.length ? real : shown;
   if (!used.length) return { sample: false, table: [] };
@@ -152,14 +155,4 @@ export const getScores = cache(async (): Promise<ScoreCard[]> => {
   // A league has far more matches to come than fit, so results always keep some room.
   const next = sorted.filter((c) => c.match.state !== "done"), past = sorted.filter((c) => c.match.state === "done");
   return [...next.slice(0, Math.max(8, 14 - past.length)), ...past].slice(0, 14);
-});
-
-export const getPulse = cache(async () => {
-  const db = await getDb();
-  const [[people], [played], [talk]] = await Promise.all([
-    db.select({ n: count() }).from(users),
-    db.select({ n: count(), goals: sql<number>`coalesce(sum(${matches.homeScore} + ${matches.awayScore}), 0)::int` }).from(matches).where(and(eq(matches.state, "done"), eq(matches.walkover, false))),
-    db.select({ n: count() }).from(posts).where(isNull(posts.removedAt)),
-  ]);
-  return { players: people.n, matches: played.n, goals: played.goals, posts: talk.n };
 });

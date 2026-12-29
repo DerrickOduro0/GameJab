@@ -9,6 +9,7 @@ const ICON = {
   cups: "M4 4h6v5H7v6h3v5H4v-5h1V9H4zM14 9h6v6h-6v-2h-3v-2h3z",
   film: "M3 5h18v14H3zM10 8.500v7l6-3.500z",
   flag: "M5 3h2v1h12l-3 5 3 5H7v7H5z",
+  alert: "M12 3l10 18H2zM11 10v5h2v-5zM11 16.500v2h2v-2z",
   people: "M9 5a3.500 3.500 0 1 1 0 7 3.500 3.500 0 0 1 0-7zM2 20c0-4 3-6 7-6s7 2 7 6zM16 5.500a3 3 0 1 1 0 6zM17.500 14c3 .4 4.500 2.500 4.500 6h-4c0-2.500-.8-4.500-2-6z",
   site: "M4 4h16v4H4zM4 10h7v10H4zM13 10h7v10h-7z",
   post: "M3 4h18v12h-9l-5 5v-5H3z",
@@ -35,7 +36,8 @@ export default function Menu({ me, unread, reports, social }: { me: Me | null; u
       </div>
       {isStaff(me) && <section className="staff"><h2>Dashboard</h2><ul>
         {runsCups(me) && <Item to="/organiser" icon="cups">Manage cups</Item>}
-        <Item to="/organiser/reports" icon="flag" n={reports}>Reports</Item>
+        {runsCups(me) && <Item to="/organiser/flag" icon="flag">Run the flag</Item>}
+        <Item to="/organiser/reports" icon="alert" n={reports}>Reports</Item>
         <Item to="/organiser/people" icon="people">People</Item>
         {runsCups(me) && <Item to="/organiser/videos" icon="film">Highlights</Item>}
         {me!.role === "organiser" && <Item to="/organiser/settings" icon="site">Site settings</Item>}
@@ -46,6 +48,7 @@ export default function Menu({ me, unread, reports, social }: { me: Me | null; u
         <Item to="/settings" icon="gear">Settings</Item>
       </ul></section>}
       <section><h2>More</h2><ul>
+        <Item to="/flag" icon="flag">The flag</Item>
         <Item to="/leaderboard" icon="rank">Rankings</Item>
         <Item to="/watch/live" icon="live">Go live</Item>
         <Item to="/rules" icon="rules">Rules</Item>

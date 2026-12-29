@@ -2,15 +2,31 @@ import Link from "next/link";
 import { formatWhen } from "@/lib/format";
 import { isOverdue } from "@/lib/status";
 import type { CupView } from "@/lib/queries";
+import type { getBout, Holder } from "@/lib/flag";
+import { Avatar } from "./Avatar";
 import { Trophy } from "./Bits";
 import { Crest } from "./Crest";
 import { Countdown } from "./Live";
-import { MatchRow, whenText } from "./Match";
+import { whenText } from "./Match";
 
 export const spotlight = ({ matches }: CupView) =>
   matches.find((m) => m.state === "live")
   ?? matches.filter((m) => m.state === "scheduled" && m.home && m.away).sort((a, b) => ((a.playAt ?? a.dueAt)?.getTime() ?? Infinity) - ((b.playAt ?? b.dueAt)?.getTime() ?? Infinity))[0]
   ?? null;
+
+// The same card when the flag is the main thing: the match for it, or who's holding it.
+export function FlagBoard({ holder, bout, mine }: { holder: Holder; bout: Awaited<ReturnType<typeof getBout>>; mine: boolean }) {
+  if (!bout) return <div className="board"><Avatar name={holder.username ?? holder.name} look={holder.look} size={104} /><p>Nobody is challenging right now. Be the first.</p></div>;
+  const live = bout.match.state === "live", at = bout.match.playAt ?? bout.match.dueAt;
+  return (
+    <div className="board">
+      <p>{live ? <b className="live">Live</b> : <b>Flag match</b>}</p>
+      <div className="versus">{[bout.holder, bout.challenger].map((p) => <span key={p.entryId}><Crest name={p.name} look={p.look} size={52} />{p.name}</span>)}<i>v</i></div>
+      {!live && at && <><Countdown to={at.toISOString()} late="Result coming soon" label="Time left to play" /><p>{whenText(bout.match)}</p></>}
+      {!mine && <Link className="btn line" href={`/matches/${bout.match.id}`}>Match page</Link>}
+    </div>
+  );
+}
 
 // The broadcast-style card over the stadium.
 export function Scoreboard({ view }: { view: CupView }) {
@@ -29,12 +45,4 @@ export function Scoreboard({ view }: { view: CupView }) {
       <Link className="btn" href={`/matches/${m.id}`}>{live ? "Watch and chat" : "Match page"}</Link>
     </div>
   );
-}
-
-export function ComingUp({ view, limit = 4 }: { view: CupView; limit?: number }) {
-  const ready = view.matches.filter((x) => x.state !== "done" && x.home && x.away);
-  const done = view.matches.filter((x) => x.homeScore !== null).reverse();
-  const list = ready.length ? ready : done;
-  if (!list.length) return null;
-  return <div className="card"><h3>{ready.length ? "Coming up" : "Latest results"}</h3><ul className="rows">{list.slice(0, limit).map((x) => <MatchRow key={x.id} m={x} where />)}</ul></div>;
 }

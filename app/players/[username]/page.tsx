@@ -7,6 +7,8 @@ import { Avatar } from "@/components/Avatar";
 import Scene from "@/components/Scene";
 import { defaultLook } from "@/lib/look";
 import { Crest } from "@/components/Crest";
+import FlagMark, { FlagArt } from "@/components/Flag";
+import { defended, flagRecord } from "@/lib/flag";
 import Report from "@/components/Report";
 import { ActionButton } from "@/components/ui";
 import { getMe, isBanned, isStaff } from "@/lib/auth";
@@ -25,12 +27,12 @@ export default async function Page(props: Props) {
   const p = await find(props);
   if (!p) notFound();
   const { user, stats, cups, form } = p;
-  const [me, blocked] = await Promise.all([getMe(), hasBlocked(user.id)]);
+  const [me, blocked, flag] = await Promise.all([getMe(), hasBlocked(user.id), flagRecord(user.id)]);
   const mine = me?.id === user.id;
   return (
     <>
       <section className="cuphead"><Scene name={user.username} look={user.look} /><div className="in">
-        <div className="who"><Avatar name={user.username} look={user.look} size={108} /><div><h1>{user.username} <Role role={user.role} /></h1>
+        <div className="who"><Avatar name={user.username} look={user.look} size={108} /><div><h1>{user.username} <FlagMark username={user.username} /> <Role role={user.role} /></h1>
           <p>{user.gameName && <>Plays as <b>{user.gameName}</b>. </>}Joined {user.createdAt.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}.</p>
           <p className="team"><Crest name={user.team || user.username} look={user.look ?? defaultLook(user.username)} size={26} />{(user.team || mine) && <b>{user.team || "Name your team"}</b>}{user.club && <span>Supports {user.club}</span>}</p></div></div>
         {user.bio && <p className="body">{user.bio}</p>}
@@ -44,6 +46,7 @@ export default async function Page(props: Props) {
       <section className="band"><div className="in lane">
         <dl className="stats">{([["titles", stats.titles], ["cups", stats.cups], ["played", stats.played], ["won", stats.won], ["goals", stats.goals]] as const).map(([k, v]) => <div key={k}><dd>{v}</dd><dt>{v === 1 ? k.replace(/s$/, "") : k}</dt></div>)}</dl>
         {form.length > 0 && <div className="card"><h2>Recent form</h2><p className="wl">{form.map((x, i) => <b key={i} className={x.toLowerCase()}>{x}</b>)}</p></div>}
+        {flag && <Link className="card flagcard" href="/flag"><FlagArt size={44} /><div><h2>{flag.now ? "Holds the flag" : "Has held the flag"}</h2><p>{flag.times === 1 ? "Once" : `${flag.times} times`}, with {defended(flag.defences)}. Longest: {flag.longest}.</p></div></Link>}
         <div className="card"><h2>Cups</h2>{cups.length ? <ul className="people">{cups.map((c) => <li key={c.entryId}><Link href={`/cups/${c.slug}`}>{c.name}</Link><span className="team">{c.champion ? <><Trophy size={20} /><b>Champion</b></> : STATUS[c.status]}</span></li>)}</ul> : <><p>{mine ? "You haven't played a cup yet." : "No cups yet."}</p>{mine && <Link className="btn small" href="/cups">Find a cup</Link>}</>}</div>
       </div></section>
     </>

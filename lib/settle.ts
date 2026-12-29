@@ -3,6 +3,7 @@ import { and, eq, gt, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
 import { endOfDay, lastDay, READY_BY, verdict, WARN } from "./days";
 import { getDb, type Tx } from "./db";
 import { cups, entries, matches, plans, scoreReports, type Match } from "./db/schema";
+import { tendFlag } from "./flag";
 import { formatDay, formatWhen } from "./format";
 import { notify } from "./notify";
 import { lockCup, recordResult, staffIds, tellPlayers } from "./results";
@@ -60,13 +61,15 @@ async function settle(tx: Tx, cupId: number, id: number) {
     tx.select({ userId: plans.userId }).from(plans).where(and(eq(plans.matchId, id), lte(plans.readyAt, new Date(m.dueAt.getTime() - READY_BY)))),
   ]);
   const isReady = (userId: number | null) => ready.some((r) => r.userId === userId);
-  const what = verdict({ knockout: m.stage === "ko", extended: m.extended, reports: said.length, live: m.state === "live", accounts: home.userId !== null && away.userId !== null, homeReady: isReady(home.userId), awayReady: isReady(away.userId) });
+  const what = verdict({ knockout: m.stage !== "table", extended: m.extended, reports: said.length, live: m.state === "live", accounts: home.userId !== null && away.userId !== null, homeReady: isReady(home.userId), awayReady: isReady(away.userId) });
+
+  const nobody = what === "ask" && m.stage === "flag" && !said.length && !ready.length && m.state !== "live" && home.userId !== null && away.userId !== null; // the challenger just loses their turn
 
   if (what === "home" || what === "away") {
     await recordResult(tx, cupId, id, { kind: "walkover", winner: what }, { userId: null, how: "settled at the deadline" });
   } else if (what === "draw") {
     await recordResult(tx, cupId, id, { kind: "score", home: 0, away: 0, homePens: null, awayPens: null }, { userId: null, how: "both were ready but didn't play in time" });
-  } else if (what === "none") {
+  } else if (what === "none" || nobody) {
     await recordResult(tx, cupId, id, { kind: "void" }, { userId: null, how: "neither was ready by the deadline" });
   } else if (what === "extra") {
     const dueAt = endOfDay(m.dueAt);
@@ -76,7 +79,7 @@ async function settle(tx: Tx, cupId: number, id: number) {
   } else {
     await tx.update(matches).set({ chasedAt: new Date() }).where(eq(matches.id, id));
     const why = said.length ? "only has one side's word" : !m.extended && !ready.length ? "wasn't played and neither player was ready" : "wasn't played";
-    await notify(tx, await staffIds(tx), `${home.name} v ${away.name} in ${cup.name} ${why}. The deadline has passed, so please decide it.`, `/organiser/cups/${cupId}`);
+    await notify(tx, await staffIds(tx), `${home.name} v ${away.name} in ${cup.name} ${why}. The deadline has passed, so please decide it.`, m.stage === "flag" ? "/organiser/flag" : `/organiser/cups/${cupId}`);
   }
 }
 
@@ -84,4 +87,5 @@ export async function runMatchDays() {
   await sendOwnReminders();
   await warnPlayers();
   await settleLate();
+  await tendFlag();
 }

@@ -8,7 +8,7 @@ export default async function Organiser({ title, children, actions }: { title: s
   const me = await requireStaff();
   const reports = await openReports();
   const links: [string, string, number?][] = [
-    ...(runsCups(me) ? [["/organiser", "Cups"], ["/organiser/videos", "Highlights"]] as [string, string][] : []),
+    ...(runsCups(me) ? [["/organiser", "Cups"], ["/organiser/flag", "The flag"], ["/organiser/videos", "Highlights"]] as [string, string][] : []),
     ["/organiser/reports", "Reports", reports], ["/organiser/people", "People"],
     ...(me.role === "organiser" ? [["/organiser/settings", "Site settings"]] as [string, string][] : []),
   ];

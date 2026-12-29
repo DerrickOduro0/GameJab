@@ -36,7 +36,7 @@ export async function reportScore(matchId: number, _: FormState, data: FormData)
     const people = await tx.select({ id: entries.id, name: entries.name, userId: entries.userId }).from(entries).where(inArray(entries.id, [m.homeId, m.awayId]));
     const mine = people.find((p) => p.userId === me.id);
     if (!mine) return fail("Only the two players can report this score.");
-    if (m.stage === "table") Object.assign(said, { homePens: null, awayPens: null });
+    if (m.stage !== "ko") Object.assign(said, { homePens: null, awayPens: null });
     else if (!noShow) {
       const problem = resultError({ kind: "score", home: home!, away: away!, homePens: said.homePens, awayPens: said.awayPens });
       if (problem) return fail(problem);
@@ -53,7 +53,7 @@ export async function reportScore(matchId: number, _: FormState, data: FormData)
     const row = { ...said, shot: picture, createdAt: new Date() };
     await tx.insert(scoreReports).values({ matchId, userId: me.id, ...row }).onConflictDoUpdate({ target: [scoreReports.matchId, scoreReports.userId], set: row });
     const organisers = (await tx.select({ id: users.id }).from(users).where(inArray(users.role, ["organiser", "co_organiser"]))).map((u) => u.id);
-    const desk = `/organiser/cups/${m.cupId}`;
+    const desk = m.stage === "flag" ? "/organiser/flag" : `/organiser/cups/${m.cupId}`;
 
     if (agreed) {
       const saved = await recordResult(tx, m.cupId, matchId, { kind: "score", home: home!, away: away!, homePens: said.homePens, awayPens: said.awayPens }, { userId: me.id, how: "both players agreed" });

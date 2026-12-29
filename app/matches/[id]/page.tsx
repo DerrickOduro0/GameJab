@@ -27,6 +27,15 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   return found ? { title: `${name(found.match, "home")} v ${name(found.match, "away")}`, description: `${found.match.label} of ${found.view.cup.name}.` } : { title: "Match not found" };
 }
 
+// The result in a sentence.
+function outcome(m: MatchView) {
+  const winner = m.winnerId === null ? null : name(m, m.winnerId === m.homeId ? "home" : "away");
+  const how = m.walkover ? " by no-show" : m.homePens !== null ? `, ${m.homePens}–${m.awayPens} on penalties` : "";
+  if (m.stage === "flag") return winner ? `${winner} ${m.winnerId === m.homeId ? "keeps" : "takes"} the flag${how}.` : m.homeScore === null ? "Not played." : `A draw, so ${name(m, "home")} keeps the flag.`;
+  if (!winner) return m.homeScore === null ? "Not played, so both players lose." : "Draw.";
+  return `${winner} ${m.stage === "ko" ? "went through" : "won"}${how}.`;
+}
+
 const Side = ({ m, side }: { m: MatchView; side: "home" | "away" }) => {
   const p = m[side]!;
   return <span className={m.winnerId === p.id ? "won" : undefined}><Avatar name={p.name} look={p.look} size={84} />{p.username ? <Link href={`/players/${p.username}`}>{p.name}</Link> : p.name}<Crest name={p.name} look={p.look} size={26} /></span>;
@@ -39,14 +48,13 @@ export default async function Page(props: Props) {
   const own = m.state === "done" ? undefined : (await listLive()).find((x) => x.matchId === m.id && x.streamId !== null); // a player streaming it
   const stream = m.streamUrl || (m.state === "live" ? view.cup.streamUrl : "") || (own && youtubeId(own.url) ? own.url : "");
   const chat = stream && (m.state === "live" || own) ? youtubeId(stream) : null;
-  const winner = m.winnerId === m.homeId ? m.home : m.winnerId ? m.away : null;
   return (
     <>
       {m.state !== "done" && <LiveRefresh seconds={m.state === "live" ? 15 : 60} />}
       <section className="cuphead plain"><div className="in slim">
         <p className="meta"><Link href={`/cups/${view.cup.slug}`}>{view.cup.name}</Link><span>{m.label}</span></p>
         <h1 className="tie"><Side m={m} side="home" /><b>{m.homeScore !== null ? `${m.homeScore}–${m.awayScore}` : "v"}</b><Side m={m} side="away" /></h1>
-        <p className="center">{m.state === "live" ? <b className="status live">Live</b> : m.state === "done" ? !winner ? (m.homeScore === null ? "Not played, so both players lose." : "Draw") : `${winner.name} ${m.stage === "table" ? "won" : "went through"}${m.walkover ? " by no-show" : m.homePens !== null ? `, ${m.homePens}–${m.awayPens} on penalties` : ""}.` : whenText(m)}</p>
+        <p className="center">{m.state === "live" ? <b className="status live">Live</b> : m.state === "done" ? outcome(m) : whenText(m)}</p>
         {stream && <div className="frame"><Player url={stream} title="Match stream" live={m.state !== "done"} /></div>}
         {chat && <LiveChat id={chat} ready={chatReady()} />}
         <div className="acts">{stream && <a className="btn small line" href={stream} target="_blank" rel="noopener">Open on YouTube</a>}{own && !youtubeId(own.url) && <a className="btn small" href={own.url} target="_blank" rel="noopener">Watch {own.by} live on TikTok</a>}<Share title={`${name(m, "home")} v ${name(m, "away")}`} /></div>
