@@ -65,6 +65,9 @@ export const formatForm = z.object({
   return { ...f, legs: f.kind === "swiss" ? 1 : (f.legs as 1 | 2), groups: inGroups ? f.groups : 1, games: f.kind === "swiss" ? f.games : 0, through: f.kind === "swiss" ? tableThrough : f.kind === "groups_knockout" ? groupThrough : 0 };
 });
 
+// The ones tried first by anybody guessing.
+const EASY = /^(?:(.)\1+|(?:0?123456789?0?|87654321|11223344|12341234|password|passw0rd|qwerty(?:uiop)?|qwerty123|abcd?1234|iloveyou|football|efootball|gamejab)\d{0,4}!?)$/i;
+
 export const cupForm = z.object({
   name: line("a cup name", 3, 60),
   about: long("the description", 280),
@@ -80,13 +83,13 @@ export const cupForm = z.object({
 export const videoForm = z.object({
   title: line("a title", 2, 80),
   url: z.string({ error: "Paste a link." }).trim().max(300).refine((v) => embedUrl(v) !== null,
-    "Use a YouTube video link, or a full TikTok link with /video/ in it. Short vm.tiktok.com links won't play."),
+    "Use a YouTube video link, or a full TikTok link with /video/ in it. If it's a short TikTok link, open it first and copy the full one."),
 });
 
 export const liveForm = z.object({
   title: line("a title", 3, 80),
   url: z.string({ error: "Paste your stream's link." }).trim().max(300).transform(toLiveLink).refine((v) => youtubeId(v) !== null || isTiktokLive(v),
-    "Use the link to your YouTube live stream, or your TikTok username, like @you."),
+    "Paste the link to your YouTube or TikTok live, or type your TikTok username, like @you."),
 });
 
 export const settingsForm = z.object({
@@ -98,7 +101,7 @@ export const settingsForm = z.object({
 
 export const accountForm = z.object({
   username: z.string().trim().toLowerCase().regex(/^[a-z0-9_.-]{3,30}$/, "Use 3 to 30 letters, numbers, dots, dashes or underscores."),
-  password: z.string().min(12, "Use at least 12 characters for the password.").max(200, "That password is too long."),
+  password: z.string().min(8, "Use at least 8 characters for the password.").max(200, "That password is too long.").refine((v) => !EASY.test(v), "That password is one of the first anyone would guess. Pick another."),
 });
 
 const goals = z.string().default("").transform((v, ctx) => {

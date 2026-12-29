@@ -14,7 +14,7 @@ import { POST_PICTURES } from "@/lib/pictures";
 import { getSettings } from "@/lib/queries";
 import { isReaction, isSticker, REACTIONS, STICKERS } from "@/lib/stickers";
 import { isNew, textProblem } from "@/lib/safety";
-import { videoProblem } from "@/lib/video-check";
+import { fullLink, videoProblem } from "@/lib/video-check";
 
 const refresh = () => revalidatePath("/", "layout");
 const HUSH = (me: Me) => (me.mutedUntil && me.mutedUntil > new Date() ? `You can't write until ${formatWhen(me.mutedUntil)}.` : null);
@@ -24,6 +24,7 @@ const problem = async (text: string, me: Me) => textProblem(text, me, (await get
 
 export async function createPost(_: FormState, data: FormData): Promise<FormState> {
   const me = await requireUser("/community/new");
+  data.set("videoUrl", await fullLink(data.get("videoUrl")));
   const form = postForm.safeParse(fields(data));
   if (!form.success) return firstError(form.error);
   const bad = HUSH(me) ?? (await problem(`${form.data.title}\n${form.data.body}`, me)) ?? (await videoProblem(form.data.videoUrl));
@@ -40,6 +41,7 @@ export async function createPost(_: FormState, data: FormData): Promise<FormStat
 
 export async function editPost(id: number, _: FormState, data: FormData): Promise<FormState> {
   const me = await requireUser();
+  data.set("videoUrl", await fullLink(data.get("videoUrl")));
   const form = postForm.safeParse(fields(data));
   if (!form.success) return firstError(form.error);
   const bad = HUSH(me) ?? (await problem(`${form.data.title}\n${form.data.body}`, me)) ?? (await videoProblem(form.data.videoUrl));

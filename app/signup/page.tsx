@@ -16,7 +16,7 @@ export default async function Signup({ searchParams }: { searchParams: Promise<{
       <p>Enter cups, build your record and join the community. It&apos;s free.</p>
       <ActionForm action={signup.bind(null, next)} submit="Create account" className="card">
         <Field label="Username" hint="Everyone sees this, so don't use your full name."><input name="username" required minLength={3} maxLength={30} autoComplete="username" autoCapitalize="none" /></Field>
-        <Field label="Password" hint="At least 12 characters. Don't reuse your KONAMI ID password."><input name="password" type="password" required minLength={12} autoComplete="new-password" /></Field>
+        <Field label="Password" hint="At least 8 characters. Don't reuse your KONAMI ID password."><input name="password" type="password" required minLength={8} autoComplete="new-password" /></Field>
         <label className="tick"><input type="checkbox" name="age" required /> <span>I&apos;m 13 or older</span></label>
         <label className="tick"><input type="checkbox" name="agree" required /> <span>I agree to the <Link href="/rules" target="_blank">community rules</Link> and have read the <Link href="/privacy" target="_blank">privacy page</Link></span></label>
         <div className="trap" aria-hidden><input name="website" tabIndex={-1} autoComplete="off" /></div>

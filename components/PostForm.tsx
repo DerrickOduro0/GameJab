@@ -12,7 +12,7 @@ export default function PostForm({ action, submit, post, topic }: { action: (s: 
       <Field label="Title"><input name="title" required minLength={4} maxLength={120} defaultValue={post?.title} /></Field>
       <Field label="What do you want to say?" hint="Leave out phone numbers and your User ID. Anyone can read this."><textarea name="body" rows={7} maxLength={5000} defaultValue={post?.body} /></Field>
       <PicturesInput had={post?.pics} />
-      <Field label="Video link" hint="Optional. YouTube, or a full TikTok link with /video/ in it."><input name="videoUrl" type="url" placeholder="https://" defaultValue={post?.videoUrl} /></Field>
+      <Field label="Video link" hint="Optional. YouTube or TikTok."><input name="videoUrl" type="url" placeholder="https://" defaultValue={post?.videoUrl} /></Field>
     </ActionForm>
   );
 }

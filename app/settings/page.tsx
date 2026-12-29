@@ -35,8 +35,8 @@ export default async function Page() {
       <div className="card"><h3>Chats and replies</h3><p>{user.socialAlerts ? "You get phone alerts for every new message in the community chat and your cups, and for replies, as well as for your matches." : "You get phone alerts for your matches only."}</p><ActionButton className="btn small line" action={setSocialAlerts.bind(null, !user.socialAlerts)}>{user.socialAlerts ? "Only alert me about matches" : "Alert me about replies and chats too"}</ActionButton></div></details>
       <details><summary><span><b>Password</b><small>Change it here</small></span></summary><ActionForm action={changePassword} submit="Change password" reset className="stack">
         <Field label="Current password"><input name="current" type="password" required autoComplete="current-password" /></Field>
-        <Field label="New password" hint="At least 12 characters."><input name="password" type="password" required minLength={12} autoComplete="new-password" /></Field>
-        <Field label="New password again"><input name="again" type="password" required minLength={12} autoComplete="new-password" /></Field>
+        <Field label="New password" hint="At least 8 characters."><input name="password" type="password" required minLength={8} autoComplete="new-password" /></Field>
+        <Field label="New password again"><input name="again" type="password" required minLength={8} autoComplete="new-password" /></Field>
       </ActionForm></details>
       {blocked.length > 0 && <details><summary><span><b>Blocked players</b><small>{blocked.length} blocked</small></span></summary><ul className="people">{blocked.map((b) => <li key={b.id}><b>{b.username}</b><ActionButton className="btn small line" action={setBlock.bind(null, b.id, false)}>Unblock</ActionButton></li>)}</ul></details>}
       {me.role !== "organiser" && <details><summary><span><b>Delete my account</b><small>Removes everything for good</small></span></summary>

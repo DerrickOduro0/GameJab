@@ -10,12 +10,13 @@ import { notify } from "@/lib/notify";
 import { getSettings } from "@/lib/queries";
 import { textProblem } from "@/lib/safety";
 import { HOURS, myMatches } from "@/lib/streams";
-import { videoProblem } from "@/lib/video-check";
+import { fullLink, videoProblem } from "@/lib/video-check";
 
 const refresh = () => revalidatePath("/", "layout");
 
 export async function goLive(_: FormState, data: FormData): Promise<FormState> {
   const me = await requireUser("/watch/live");
+  data.set("url", await fullLink(data.get("url")));
   const form = liveForm.safeParse(fields(data));
   if (!form.success) return firstError(form.error);
   const { title, url } = form.data;

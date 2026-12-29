@@ -4,8 +4,11 @@ export const youtubeId = (url: string) =>
 export const tiktokId = (url: string) =>
   url.match(/^https?:\/\/(?:www\.)?tiktok\.com\/@[\w.]+\/video\/(\d+)/)?.[1] ?? null;
 
+// The short links TikTok's own Share button gives out.
+export const isTiktokShort = (url: string) => /^https:\/\/(?:(?:vm|vt)\.tiktok\.com\/[\w-]+|(?:www\.)?tiktok\.com\/t\/[\w-]+|m\.tiktok\.com\/[\w/-]+)\/?(?:\?.*)?$/.test(url);
+
 // TikTok lives can be linked to, but TikTok doesn't let other sites show them.
-export const isTiktokLive = (url: string) => /^https?:\/\/(?:www\.)?tiktok\.com\/@[\w.]+\/live\/?(?:\?.*)?$/.test(url);
+export const isTiktokLive = (url: string) => isTiktokShort(url) || /^https?:\/\/(?:www\.)?tiktok\.com\/@[\w.]+\/live\/?(?:\?.*)?$/.test(url);
 
 // Phones share short TikTok links, so a username (or a profile link) is enough to find someone's live.
 export function toLiveLink(text: string): string {

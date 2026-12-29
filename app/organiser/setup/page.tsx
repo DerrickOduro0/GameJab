@@ -14,8 +14,8 @@ export default async function Setup() {
       <ActionForm action={setup} submit="Create account" className="card">
         {process.env.NODE_ENV === "production" && <Field label="Setup code" hint="The SETUP_CODE from your host's settings."><input name="code" type="password" required autoComplete="off" /></Field>}
         <Field label="Username"><input name="username" required autoComplete="username" autoCapitalize="none" /></Field>
-        <Field label="Password" hint="At least 12 characters."><input name="password" type="password" required minLength={12} autoComplete="new-password" /></Field>
-        <Field label="Password again"><input name="again" type="password" required minLength={12} autoComplete="new-password" /></Field>
+        <Field label="Password" hint="At least 8 characters."><input name="password" type="password" required minLength={8} autoComplete="new-password" /></Field>
+        <Field label="Password again"><input name="again" type="password" required minLength={8} autoComplete="new-password" /></Field>
       </ActionForm>
     </div></section>
   );

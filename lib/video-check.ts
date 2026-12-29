@@ -1,5 +1,5 @@
 import "server-only";
-import { tiktokId, youtubeId } from "./video";
+import { isTiktokShort, tiktokId, youtubeId } from "./video";
 
 // Asks YouTube or TikTok whether a link can be shown here, so a bad one is caught when it's added.
 // If they can't be reached, the link is allowed and the player deals with any problem.
@@ -13,4 +13,23 @@ export async function videoProblem(url: string): Promise<string | null> {
     if (status === 400 || status === 404) return `${yt ? "YouTube" : "TikTok"} can't find that video. Check the link.`;
   } catch {}
   return null;
+}
+
+// Finds the link in whatever was pasted (apps add words around it), and opens TikTok's short links to get the full one.
+// Only TikTok's own addresses are ever asked. If that fails, the short link comes back as it was.
+export async function fullLink(pasted: FormDataEntryValue | null): Promise<string> {
+  const text = String(pasted ?? "").trim().slice(0, 1000), link = /https?:\/\/[^\s"'<>]+/i.exec(text)?.[0].replace(/^http:/i, "https:") ?? (/^(?:vm|vt|www|m)\.tiktok\.com\/\S+$/i.test(text) ? `https://${text}` : text);
+  if (!isTiktokShort(link)) return link;
+  let at = link;
+  for (let hops = 0; hops < 5; hops++) {
+    const found = /tiktok\.com\/(@[\w.]+)(\/video\/\d+)?/.exec(at);
+    if (found) return `https://www.tiktok.com/${found[1]}${found[2] ?? "/live"}`;
+    try {
+      const next = (await fetch(at, { redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(4000), headers: { "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130 Mobile Safari/537.36" } })).headers.get("location");
+      const url = next && new URL(next, at);
+      if (!url || url.protocol !== "https:" || !/(^|\.)tiktok\.com$/.test(url.hostname) || url.port) break;
+      at = url.href;
+    } catch { break; }
+  }
+  return link.split("?")[0];
 }

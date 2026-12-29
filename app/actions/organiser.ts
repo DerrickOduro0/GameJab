@@ -16,7 +16,7 @@ import { buildTable, drawProblem, groupOf, hasTable, matchCount, type Format } f
 import { cupMatches, leaveTable, lockCup, openKnockout, recordResult, rejoinTable, tellPlayers, type By } from "@/lib/results";
 import { readShot } from "@/lib/shot";
 import { clearSample, fillSample } from "@/lib/sample";
-import { videoProblem } from "@/lib/video-check";
+import { fullLink, videoProblem } from "@/lib/video-check";
 
 const refresh = () => revalidatePath("/", "layout");
 
@@ -320,6 +320,7 @@ export async function saveMatchDetails(cupId: number, matchId: number, _: FormSt
 
 export async function addVideo(_: FormState, data: FormData): Promise<FormState> {
   await requireCupStaff();
+  data.set("url", await fullLink(data.get("url")));
   const form = videoForm.safeParse(fields(data));
   if (!form.success) return firstError(form.error);
   const problem = await videoProblem(form.data.url);
