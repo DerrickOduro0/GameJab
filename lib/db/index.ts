@@ -3,6 +3,7 @@ import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { mkdirSync, statSync } from "node:fs";
 import { Pool } from "pg";
 import * as schema from "./schema";
+import { liveUrl } from "./url";
 
 export type Db = NodePgDatabase<typeof schema>;
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
@@ -11,7 +12,7 @@ const store = globalThis as typeof globalThis & { gamejabDb?: Promise<Db>; gamej
 const isLocal = () => !process.env.DATABASE_URL;
 
 async function connect(): Promise<Db> {
-  if (!isLocal()) return drizzle(new Pool({ connectionString: process.env.DATABASE_URL, max: 5 }), { schema });
+  if (!isLocal()) return drizzle(new Pool({ connectionString: liveUrl(process.env.DATABASE_URL!), max: 3, idleTimeoutMillis: 5000 }), { schema });
   if (process.env.NODE_ENV === "production") throw new Error("DATABASE_URL is not set. Add your Postgres connection string.");
   // Development without a server: a real Postgres engine that saves to the .data folder.
   const [{ PGlite }, lite] = await Promise.all([import("@electric-sql/pglite"), import("drizzle-orm/pglite")]);
