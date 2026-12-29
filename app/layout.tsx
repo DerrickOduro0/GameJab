@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { logout } from "@/app/actions/account";
 import { AlertSync } from "@/components/Alerts";
 import Install from "@/components/Install";
 import Nav from "@/components/Nav";
@@ -41,7 +42,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <Install />
           <div className="ends">
             <div><Link className="brand" href="/">GameJab</Link><p>A community eFootball Mobile tournament. Not affiliated with or endorsed by Konami.</p></div>
-            <ul>{social.map(([label, url]) => <li key={label}><a href={url} target="_blank" rel="noopener">{label}</a></li>)}<li><Link href="/highlights">Highlights</Link></li><li><Link href="/rules">Rules</Link></li><li><Link href="/privacy">Privacy</Link></li>{desk && <li><Link href={desk}>Dashboard</Link></li>}</ul>
+            <ul>{social.map(([label, url]) => <li key={label}><a href={url} target="_blank" rel="noopener">{label}</a></li>)}<li><Link href="/highlights">Highlights</Link></li><li><Link href="/rules">Rules</Link></li><li><Link href="/privacy">Privacy</Link></li>{desk && <li><Link href={desk}>Dashboard</Link></li>}{me && <li><form action={logout}><button className="link">Sign out</button></form></li>}</ul>
           </div>
         </div></footer>
       </body>

@@ -2,6 +2,7 @@
 // It prints a one-time link for setting a new password. Only someone with access to this database can use it.
 import { createHash, randomBytes } from "node:crypto";
 import { existsSync } from "node:fs";
+import { liveUrl } from "../lib/db/live-url.mjs";
 
 for (const file of [".env.local", ".env"]) {
   try { process.loadEnvFile(file); } catch {}
@@ -9,7 +10,7 @@ for (const file of [".env.local", ".env"]) {
 let query, close;
 if (process.env.DATABASE_URL) {
   const { default: pg } = await import("pg");
-  const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL, max: 1 });
+  const pool = new pg.Pool({ connectionString: liveUrl(process.env.DATABASE_URL), max: 1 });
   [query, close] = [(text, values) => pool.query(text, values), () => pool.end()];
 } else if (existsSync("./.data/postgres")) {
   const { PGlite } = await import("@electric-sql/pglite");
