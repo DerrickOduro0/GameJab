@@ -1,10 +1,10 @@
 "use server";
-import { and, eq, isNotNull, isNull, ne, or } from "drizzle-orm";
+import { and, eq, exists, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { randomBytes } from "node:crypto";
 import { hashToken, requireOrganiser, requireStaff } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { comments, posts, reports, resetLinks, sessions, users } from "@/lib/db/schema";
+import { comments, pictures, posts, reports, resetLinks, sessions, users } from "@/lib/db/schema";
 import { done, fail, type FormState } from "@/lib/forms";
 import { forgetComment, notify } from "@/lib/notify";
 import { bumpAll, bumpFor } from "@/lib/room-data";
@@ -47,7 +47,7 @@ export async function resolveReport(id: number): Promise<FormState> {
     const same = r.postId ? eq(reports.postId, r.postId) : r.commentId ? eq(reports.commentId, r.commentId) : eq(reports.id, id);
     await tx.update(reports).set({ resolvedAt: now() }).where(and(same, isNull(reports.resolvedAt)));
     if (r.postId) await tx.update(posts).set({ removedAt: null }).where(and(eq(posts.id, r.postId), ne(posts.title, "Deleted post")));
-    if (r.commentId) { await tx.update(comments).set({ removedAt: null }).where(and(eq(comments.id, r.commentId), or(ne(comments.body, ""), isNotNull(comments.sticker)))); await bumpFor(tx, r.commentId); }
+    if (r.commentId) { await tx.update(comments).set({ removedAt: null }).where(and(eq(comments.id, r.commentId), or(ne(comments.body, ""), isNotNull(comments.sticker), exists(tx.select({ id: pictures.id }).from(pictures).where(eq(pictures.commentId, r.commentId)))))); await bumpFor(tx, r.commentId); }
   });
   refresh();
   return done("Closed.");

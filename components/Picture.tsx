@@ -19,7 +19,6 @@ export default function Picture({ src, title, label = "Get picture" }: { src: st
   return <>
     <button type="button" className="btn small line" onClick={open}>{label}</button>
     <dialog className="picture" ref={dialog} aria-label={title} onClose={close} onClick={(e) => e.target === dialog.current && dialog.current.close()}>
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       {url ? <img src={url} alt={title} /> : <p role="status">{bad ? "The picture didn't load. Close this and try again." : "Making the picture…"}</p>}
       <div className="acts">
         {file && navigator.canShare?.({ files: [file] }) && <button type="button" className="btn small" onClick={() => navigator.share({ files: [file], title }).catch(() => {})}>Share</button>}

@@ -8,7 +8,7 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https://i.ytimg.com",
   "font-src 'self' data:",
-  `connect-src 'self'${dev ? " ws: http://localhost:*" : ""}`,
+  `connect-src 'self' data: blob:${dev ? " ws: http://localhost:*" : ""}`,
   "frame-src https://www.youtube.com https://www.youtube-nocookie.com https://www.tiktok.com",
   "frame-ancestors 'none'",
   "base-uri 'self'",
@@ -18,6 +18,7 @@ const csp = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  experimental: { serverActions: { bodySizeLimit: "4.4mb" } }, // up to four pictures, made small on the phone first
   // Loaded from node_modules as they are. PGlite is the local development database only.
   serverExternalPackages: ["@electric-sql/pglite", "web-push"],
   outputFileTracingIncludes: { "/cups/\\[slug\\]/picture": ["./assets/*.ttf"] },

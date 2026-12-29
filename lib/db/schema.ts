@@ -235,6 +235,26 @@ export const comments = pgTable("comments", {
   index("comments_lobby").on(t.id).where(sql`${t.lobby}`), index("comments_post").on(t.postId), index("comments_cup").on(t.cupId), index("comments_match").on(t.matchId), index("comments_author").on(t.authorId),
 ]);
 
+// A picture in a chat message or a post. The files live in file storage, or in here until that's set up.
+// When its message, post or owner goes, it's left belonging to nothing and the tidy-up clears it.
+export const pictures = pgTable("pictures", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }),
+  commentId: integer("comment_id").references(() => comments.id, { onDelete: "set null" }),
+  postId: integer("post_id").references(() => posts.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  type: text("type").notNull(),
+  smallType: text("small_type"),
+  w: integer("w").notNull(),
+  h: integer("h").notNull(),
+  size: integer("size").notNull(),
+  hasSmall: boolean("has_small").notNull(),
+  stored: boolean("stored").notNull().default(false),
+  full: bytes("full"),
+  small: bytes("small"),
+  createdAt: createdAt(),
+}, (t) => [index("pictures_comment").on(t.commentId), index("pictures_post").on(t.postId)]);
+
 // Goes up whenever anything in a chat changes, so an open chat can ask "anything new?" cheaply.
 export const rooms = pgTable("rooms", { room: text("room").primaryKey(), version: integer("version").notNull().default(1) });
 

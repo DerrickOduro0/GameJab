@@ -2,9 +2,10 @@ import "server-only";
 import { and, asc, count, desc, eq, ilike, isNull, ne, notInArray, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { cache } from "react";
 import { getDb } from "./db";
-import { blocks, comments, cups, entries, matches, notifications, posts, reactions, reports, users, votes } from "./db/schema";
+import { blocks, comments, cups, entries, matches, notifications, pictures, posts, reactions, reports, users, votes } from "./db/schema";
 import { getMe } from "./auth";
 import type { Topic } from "./forms";
+import type { Pic } from "./pictures";
 import type { Reacted } from "./stickers";
 import type { Look } from "./look";
 
@@ -17,6 +18,7 @@ export const blockedBy = cache(async () => {
 const postFields = {
   id: posts.id, topic: posts.topic, title: posts.title, body: posts.body, videoUrl: posts.videoUrl, score: posts.score, pinned: posts.pinned, locked: posts.locked,
   removedAt: posts.removedAt, editedAt: posts.editedAt, createdAt: posts.createdAt, authorId: posts.authorId, author: users.username, role: users.role, look: users.look,
+  pics: sql<Pic[]>`coalesce((select json_agg(json_build_object('id', p.id, 'w', p.w, 'h', p.h, 'moves', p.type = 'image/gif') order by p.id) from ${pictures} p where p.post_id = ${posts.id}), '[]'::json)`,
   replies: sql<number>`(select count(*)::int from ${comments} c where c.post_id = ${posts.id} and c.removed_at is null)`,
 };
 export const reacted = (column: "post_id" | "comment_id", row: SQL | AnyColumn, me: number) => sql<Reacted>`coalesce((select json_agg(json_build_object('kind', x.kind, 'n', x.n, 'mine', x.mine) order by x.n desc, x.kind) from (select r.kind, count(*)::int as n, bool_or(r.user_id = ${me}) as mine from ${reactions} r where r.${sql.raw(column)} = ${row} group by r.kind) x), '[]'::json)`;

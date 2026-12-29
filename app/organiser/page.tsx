@@ -8,6 +8,7 @@ import { ActionButton } from "@/components/ui";
 import { requireCupStaff } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { realCup } from "@/lib/queries";
+import { storage } from "@/lib/picture-store";
 import { deskJobs } from "@/lib/jobs";
 import { cups, entries, users, type Cup } from "@/lib/db/schema";
 
@@ -24,9 +25,10 @@ export default async function Page() {
   const db = await getDb();
   if (!(await db.select({ id: users.id }).from(users).where(eq(users.role, "organiser")).limit(1)).length) redirect("/organiser/setup");
   const me = await requireCupStaff();
-  const [list, approved, jobs] = await Promise.all([
+  const [list, approved, jobs, disk] = await Promise.all([
     db.select().from(cups).where(realCup).orderBy(desc(cups.createdAt)),
-    db.select({ cupId: entries.cupId, n: count() }).from(entries).where(eq(entries.status, "approved")).groupBy(entries.cupId), deskJobs(me)]);
+    db.select({ cupId: entries.cupId, n: count() }).from(entries).where(eq(entries.status, "approved")).groupBy(entries.cupId), deskJobs(me), storage()]);
+  const mb = (n: number) => `${Math.round(n / 1_000_000)} MB`;
   const confirmed = new Map(approved.map((w) => [w.cupId, w.n]));
   const hasSample = list.some((c) => c.sample);
   const active = list.filter((c) => c.status !== "finished"), over = list.filter((c) => c.status === "finished");
@@ -39,6 +41,9 @@ export default async function Page() {
         {active.length ? cards(active) : <p className="calm">{list.length ? "No cup is running. Start the next one." : "No cups yet. Create your first one, open sign-ups, and share the link."}</p>}
         {over.length > 0 && <details className="card fold"><summary>Finished cups ({over.length})</summary>{cards(over)}</details>}</section>
       <section><h2>Everything else</h2><ul className="tools-list">{TOOLS.filter(([, , href]) => href !== "/organiser/settings" || me.role === "organiser").map(([title, text, href, d]) => <li key={title}><Link href={href}><svg viewBox="0 0 24 24" aria-hidden><path d={d} fillRule="evenodd" /></svg><span><b>{title}</b><small>{text}</small></span></Link></li>)}</ul></section>
+      <section><h2>Pictures</h2><div className={`disk${disk.part >= 0.7 ? " near" : ""}`}><div className="places"><span className="fill"><i style={{ width: `${Math.min(100, Math.max(1, disk.part * 100))}%` }} /></span></div>
+        <p>{mb(disk.used)} of {disk.room >= 1e9 ? "1 GB" : mb(disk.room)} used. {disk.part >= 0.9 ? "New pictures are paused. Delete some old posts with pictures to make room." : disk.part >= 0.7 ? "It's filling up. New pictures stop at 90%." : "Chat pictures clear themselves after 30 days."}</p>
+        {!disk.files && me.role === "organiser" && <p className="tip">Add the Supabase secret key in Vercel to get 1 GB instead.</p>}</div></section>
       {process.env.NODE_ENV !== "production" && me.role === "organiser" && <div className="card"><h3>Sample data</h3>
         <p>Fills the site with made-up players, posts, comments and three cups, so you can try everything. Your own data is left alone. This box doesn&apos;t appear on the live site.</p>
         <div className="acts"><ActionButton action={setSample.bind(null, true)} className="btn">{hasSample ? "Start the sample again" : "Add sample data"}</ActionButton>

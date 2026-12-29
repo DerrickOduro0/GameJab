@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { PostView } from "@/lib/community";
 import { isTopic, TOPICS } from "@/lib/forms";
+import { picUrl } from "@/lib/pictures";
 import { youtubeId } from "@/lib/video";
 import { Ago, Author, TopicIcon } from "./Bits";
 import { Share } from "./Live";
@@ -27,6 +28,7 @@ export default function PostCard({ post }: { post: PostView }) {
           {post.body && <p className="peek">{post.body.slice(0, 260)}</p>}
           <p className="meta"><TopicTag topic={post.topic} />{post.pinned && <b className="pin">Pinned</b>}{post.locked && <span>Locked</span>}{post.videoUrl && !yt && <span>TikTok video</span>}</p>
         </div>
+        {!yt && post.pics[0] && <span className="thumb still"><img src={picUrl(post.pics[0].id, true)} alt="" loading="lazy" width={post.pics[0].w} height={post.pics[0].h} />{post.pics.length > 1 && <b>{post.pics.length}</b>}</span>}
         {yt && <span className="thumb"><img src={`https://i.ytimg.com/vi/${yt}/mqdefault.jpg`} alt="" loading="lazy" width={320} height={180} /><svg viewBox="0 0 64 64" aria-hidden><circle cx="32" cy="32" r="30" /><path d="M26 20l20 12-20 12z" /></svg></span>}
       </div>
       {post.reactions.length > 0 && <React kind="post" id={post.id} list={post.reactions} off={post.locked} part="chips" />}

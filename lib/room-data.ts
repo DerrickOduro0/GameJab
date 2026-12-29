@@ -3,7 +3,7 @@ import { and, desc, eq, gt, inArray, isNull, lt, ne, notInArray, sql } from "dri
 import type { Me } from "./auth";
 import { blockedBy, reacted } from "./community";
 import { getDb, type Tx } from "./db";
-import { comments, cups, matches, notifications, posts, reads, rooms, users } from "./db/schema";
+import { comments, cups, matches, notifications, pictures, posts, reads, rooms, users } from "./db/schema";
 import { getHolder } from "./flag";
 import type { Person, Room, RoomData } from "./rooms";
 import { isSticker, STICKERS } from "./stickers";
@@ -33,6 +33,7 @@ export async function aboutRoom(db: Pick<Tx, "select">, kind: "lobby" | "cup" | 
 }
 
 export const inShort = (c: { body: string; sticker: string | null }, max = 90) => {
+  if (!c.body && !isSticker(c.sticker)) return "Picture";
   const line = isSticker(c.sticker) ? `Sticker: ${STICKERS[c.sticker]}` : c.body.replace(/\s+/g, " ");
   return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
 };
@@ -46,6 +47,7 @@ export async function readRoom(kind: "lobby" | "cup" | "match", id: number, room
     .where(and(inRoom(kind, id), isNull(comments.removedAt), before ? lt(comments.id, before) : undefined, hidden.length ? sql`(${comments.authorId} is null or ${notInArray(comments.authorId, hidden)})` : undefined))
     .orderBy(desc(comments.id)).limit(PAGE + 1);
   const list = rows.slice(0, PAGE).reverse();
+  const pics = new Map(list.length ? (await db.select({ id: pictures.id, w: pictures.w, h: pictures.h, type: pictures.type, commentId: pictures.commentId }).from(pictures).where(inArray(pictures.commentId, list.map((r) => r.id)))).map((p) => [p.commentId, { id: p.id, w: p.w, h: p.h, moves: p.type === "image/gif" }]) : []);
   const parents = list.flatMap((r) => r.parentId ?? []);
   const quoted = parents.length ? await db.select({ id: comments.id, body: comments.body, sticker: comments.sticker, removedAt: comments.removedAt, authorId: comments.authorId, name: users.username }).from(comments).leftJoin(users, eq(users.id, comments.authorId)).where(inArray(comments.id, parents)) : [];
   const people: Record<number, Person> = {};
@@ -54,7 +56,7 @@ export async function readRoom(kind: "lobby" | "cup" | "match", id: number, room
     v, people, more: rows.length > PAGE,
     msgs: list.map((r) => {
       const q = quoted.find((x) => x.id === r.parentId), gone = !q || q.removedAt !== null || hidden.includes(q.authorId ?? 0);
-      return { id: r.id, by: r.by, at: r.at.toISOString(), text: r.text, sticker: r.sticker, reactions: r.reactions, quote: r.parentId ? { id: r.parentId, by: gone ? null : q.name, text: gone ? "Message not available" : inShort(q) } : null };
+      return { id: r.id, by: r.by, at: r.at.toISOString(), text: r.text, sticker: r.sticker, pic: pics.get(r.id) ?? null, reactions: r.reactions, quote: r.parentId ? { id: r.parentId, by: gone ? null : q.name, text: gone ? "Message not available" : inShort(q) } : null };
     }),
   };
 }

@@ -1,0 +1,93 @@
+import "server-only";
+import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { isStaff, overLimit, type Me } from "./auth";
+import { getDb } from "./db";
+import { pictures } from "./db/schema";
+import { dropFiles, hasFiles, putFile } from "./files";
+import { CHAT_DAYS, MAX_MOVING, MAX_SMALL, MAX_STILL } from "./pictures";
+
+// Pictures go to file storage. Until its key is set they're kept in the database, which has less room.
+const ROOM = { files: 1_000_000_000, database: 150_000_000 };
+const DAILY = 20;
+
+export async function storage() {
+  const files = hasFiles();
+  const [{ n }] = await (await getDb()).select({ n: sql<number>`coalesce(sum(${pictures.size}), 0)::float8` }).from(pictures).where(eq(pictures.stored, files));
+  const room = files ? ROOM.files : ROOM.database;
+  return { files, used: n, room, part: n / room };
+}
+
+// Reads the kind and size from the picture itself, so nothing else can be passed off as one.
+function look(d: Uint8Array): { type: string; w: number; h: number } | null {
+  const v = new DataView(d.buffer, d.byteOffset, d.byteLength), word = (i: number) => String.fromCharCode(...d.subarray(i, i + 4));
+  if (d.length < 32) return null;
+  if (word(0) === "GIF8") return { type: "image/gif", w: v.getUint16(6, true), h: v.getUint16(8, true) };
+  if (word(0) === "RIFF" && word(8) === "WEBP") {
+    const kind = word(12), type = "image/webp";
+    if (kind === "VP8X") return { type, w: 1 + (v.getUint32(24, true) & 0xffffff), h: 1 + (v.getUint16(27, true) | (d[29] << 16)) };
+    if (kind === "VP8 ") return { type, w: v.getUint16(26, true) & 0x3fff, h: v.getUint16(28, true) & 0x3fff };
+    if (kind === "VP8L") { const b = v.getUint32(21, true); return { type, w: (b & 0x3fff) + 1, h: ((b >>> 14) & 0x3fff) + 1 }; }
+    return null;
+  }
+  if (d[0] === 0xff && d[1] === 0xd8) for (let i = 2; i + 9 < d.length && d[i] === 0xff; i += 2 + v.getUint16(i + 2)) {
+    const m = d[i + 1];
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { type: "image/jpeg", w: v.getUint16(i + 7), h: v.getUint16(i + 5) };
+  }
+  return null;
+}
+async function read(f: FormDataEntryValue | null, max: number, side: number) {
+  if (!(f instanceof File) || !f.size || f.size > max) return null;
+  const data = new Uint8Array(await f.arrayBuffer()), is = look(data);
+  return is && is.w > 0 && is.h > 0 && Math.max(is.w, is.h) <= side ? { data, ...is } : null;
+}
+
+// Checks and keeps the pictures in a form. They belong to nothing until the message or post takes them,
+// and anything left over is cleared within a few hours.
+export async function keepPictures(me: Me, form: FormData, max: number): Promise<{ ids: number[] } | { problem: string }> {
+  const fulls = form.getAll("full").filter((f) => f instanceof File && f.size > 0), smalls = form.getAll("small");
+  if (!fulls.length) return { ids: [] };
+  if (fulls.length > max) return { problem: `Up to ${max} pictures.` };
+  const ready = [];
+  for (const [i, f] of fulls.entries()) {
+    const full = await read(f, MAX_MOVING, 4096);
+    if (!full || (full.type !== "image/gif" && full.data.length > MAX_STILL)) return { problem: "That picture didn't work. Try another." };
+    const small = await read(smalls[i] ?? null, MAX_SMALL, 640);
+    ready.push({ full, small });
+  }
+  const s = await storage();
+  if (s.part >= 0.9) return { problem: "There's no room for new pictures right now. Send it without one." };
+  if (!isStaff(me)) for (let i = 0; i < ready.length; i++) if (await overLimit(`pictures:${me.id}`, DAILY, 1440)) return { problem: `That's ${DAILY} pictures today. Try again tomorrow.` };
+  const db = await getDb(), ids: number[] = [];
+  for (const { full, small } of ready) {
+    const name = randomUUID(), about = { name, userId: me.id, type: full.type, w: full.w, h: full.h, size: full.data.length + (small?.data.length ?? 0), hasSmall: small !== null, smallType: small?.type ?? null };
+    let stored = false;
+    if (s.files) try {
+      await putFile(name, full.data, full.type);
+      if (small) await putFile(`${name}-s`, small.data, small.type);
+      stored = true;
+    } catch (error) { console.error("File storage failed, keeping the picture in the database:", error); }
+    const [row] = await db.insert(pictures).values({ ...about, stored, full: stored ? null : full.data, small: stored ? null : (small?.data ?? null) }).returning({ id: pictures.id });
+    ids.push(row.id);
+  }
+  return { ids };
+}
+
+// Clears chat pictures after 30 days and ones nothing uses any more, then moves waiting ones into file storage.
+export async function tidyPictures() {
+  const db = await getDb(), ago = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+  const old = await db.select({ id: pictures.id, name: pictures.name, stored: pictures.stored, hasSmall: pictures.hasSmall }).from(pictures)
+    .where(or(and(isNull(pictures.commentId), isNull(pictures.postId), lt(pictures.createdAt, ago(3))), and(isNotNull(pictures.commentId), lt(pictures.createdAt, ago(CHAT_DAYS * 24))))).limit(100);
+  const gone = old.filter((p) => !p.stored || hasFiles());
+  if (gone.length) {
+    await dropFiles(gone.filter((p) => p.stored).flatMap((p) => (p.hasSmall ? [p.name, `${p.name}-s`] : [p.name])));
+    await db.delete(pictures).where(inArray(pictures.id, gone.map((p) => p.id)));
+  }
+  if (!hasFiles()) return;
+  for (const p of await db.select().from(pictures).where(eq(pictures.stored, false)).orderBy(asc(pictures.id)).limit(5)) {
+    if (!p.full) continue;
+    await putFile(p.name, p.full, p.type);
+    if (p.small) await putFile(`${p.name}-s`, p.small, p.smallType!);
+    await db.update(pictures).set({ stored: true, full: null, small: null }).where(eq(pictures.id, p.id));
+  }
+}

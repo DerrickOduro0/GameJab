@@ -1,4 +1,5 @@
 import type { Look } from "./look";
+import type { Pic } from "./pictures";
 import type { Reacted } from "./stickers";
 
 // A chat's name: the community's own, one for each cup and one for each match.
@@ -10,5 +11,5 @@ export function parseRoom(v: unknown): { room: Room; kind: "lobby" | "cup" | "ma
 }
 
 export type Person = { name: string; role: string; look: Look | null; flag: boolean };
-export type Msg = { id: number; by: number | null; at: string; text: string; sticker: string | null; quote: { id: number; by: string | null; text: string } | null; reactions: Reacted };
+export type Msg = { id: number; by: number | null; at: string; text: string; sticker: string | null; pic: Pic | null; quote: { id: number; by: string | null; text: string } | null; reactions: Reacted };
 export type RoomData = { v: number; msgs: Msg[]; people: Record<number, Person>; more: boolean };

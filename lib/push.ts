@@ -6,6 +6,7 @@ import { chats, cups, devices, entries, matches, notifications, resultLog, score
 import { runMatchDays } from "./settle";
 import { notify } from "./notify";
 import { tellPlayers } from "./results";
+import { tidyPictures } from "./picture-store";
 import { SITE_URL } from "./site";
 
 // The only services browsers use for alerts. Anything else is refused, so the site can't be made to call other addresses.
@@ -79,6 +80,7 @@ export async function sendReminders() {
   await db.update(scoreReports).set({ shot: null }).where(and(isNotNull(scoreReports.shot), lt(scoreReports.createdAt, old)));
   await db.delete(chats).where(lt(chats.nextAt, new Date(Date.now() - 86_400_000)));
   await db.update(resultLog).set({ shot: null }).where(and(isNotNull(resultLog.shot), lt(resultLog.createdAt, old)));
+  await tidyPictures().catch((error) => console.error("Tidying pictures failed:", error));
 }
 
 // Any visit to the site also checks for reminders, at most twice a minute.

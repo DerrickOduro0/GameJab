@@ -1,14 +1,16 @@
 "use server";
-import { and, countDistinct, eq, isNull, sql } from "drizzle-orm";
+import { and, countDistinct, eq, inArray, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isStaff, overLimit, requireUser, safePath, type Me } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { blocks, comments, cups, notifications, posts, reactions, reports, users, votes } from "@/lib/db/schema";
+import { blocks, comments, cups, notifications, pictures, posts, reactions, reports, users, votes } from "@/lib/db/schema";
 import { commentBody, done, fail, fields, firstError, postForm, REASONS, type FormState } from "@/lib/forms";
 import { forgetComment, notify } from "@/lib/notify";
 import { bumpFor, inShort } from "@/lib/room-data";
 import { formatWhen } from "@/lib/format";
+import { keepPictures } from "@/lib/picture-store";
+import { POST_PICTURES } from "@/lib/pictures";
 import { getSettings } from "@/lib/queries";
 import { isReaction, isSticker, REACTIONS, STICKERS } from "@/lib/stickers";
 import { isNew, textProblem } from "@/lib/safety";
@@ -27,7 +29,11 @@ export async function createPost(_: FormState, data: FormData): Promise<FormStat
   const bad = HUSH(me) ?? (await problem(`${form.data.title}\n${form.data.body}`, me)) ?? (await videoProblem(form.data.videoUrl));
   if (bad) return fail(bad);
   if (!isStaff(me) && (await overLimit(`post:${me.id}`, isNew(me) ? 3 : 8, 60))) return fail("You're posting quickly. Try again in an hour.");
-  const [post] = await (await getDb()).insert(posts).values({ ...form.data, authorId: me.id }).returning({ id: posts.id });
+  const kept = await keepPictures(me, data, POST_PICTURES);
+  if ("problem" in kept) return fail(kept.problem);
+  const db = await getDb();
+  const [post] = await db.insert(posts).values({ ...form.data, authorId: me.id }).returning({ id: posts.id });
+  if (kept.ids.length) await db.update(pictures).set({ postId: post.id }).where(inArray(pictures.id, kept.ids));
   refresh();
   redirect(`/community/${post.id}`);
 }
@@ -39,9 +45,15 @@ export async function editPost(id: number, _: FormState, data: FormData): Promis
   const bad = HUSH(me) ?? (await problem(`${form.data.title}\n${form.data.body}`, me)) ?? (await videoProblem(form.data.videoUrl));
   if (bad) return fail(bad);
   if (!isId(id)) return fail("That post is gone.");
-  const changed = await (await getDb()).update(posts).set({ ...form.data, editedAt: new Date() })
+  const db = await getDb(), had = (await db.select({ id: pictures.id }).from(pictures).innerJoin(posts, and(eq(posts.id, pictures.postId), eq(posts.authorId, me.id))).where(eq(pictures.postId, id))).map((p) => p.id);
+  const drop = data.getAll("drop").map(Number).filter((n) => had.includes(n));
+  const kept = await keepPictures(me, data, POST_PICTURES - had.length + drop.length);
+  if ("problem" in kept) return fail(kept.problem);
+  const changed = await db.update(posts).set({ ...form.data, editedAt: new Date() })
     .where(and(eq(posts.id, id), eq(posts.authorId, me.id), isNull(posts.removedAt), eq(posts.locked, false))).returning({ id: posts.id });
   if (!changed.length) return fail("This post can't be edited.");
+  if (drop.length) await db.update(pictures).set({ postId: null }).where(inArray(pictures.id, drop));
+  if (kept.ids.length) await db.update(pictures).set({ postId: id }).where(inArray(pictures.id, kept.ids));
   refresh();
   redirect(`/community/${id}`);
 }
@@ -89,7 +101,7 @@ export async function deleteComment(id: number): Promise<FormState> {
   const me = await requireUser();
   if (isId(id)) await (await getDb()).transaction(async (tx) => {
     const gone = await tx.update(comments).set({ body: "", sticker: null, removedAt: new Date() }).where(and(eq(comments.id, id), eq(comments.authorId, me.id))).returning({ id: comments.id });
-    if (gone.length) { await forgetComment(tx, id); await bumpFor(tx, id); }
+    if (gone.length) { await tx.update(pictures).set({ commentId: null }).where(eq(pictures.commentId, id)); await forgetComment(tx, id); await bumpFor(tx, id); }
   });
   refresh();
   return done("Deleted.");

@@ -9,6 +9,7 @@ import React from "@/components/React";
 import Report from "@/components/Report";
 import Thread from "@/components/Thread";
 import { ActionButton } from "@/components/ui";
+import { Gallery } from "@/components/Zoom";
 import Video from "@/components/Video";
 import Back from "@/components/Back";
 import Vote from "@/components/Vote";
@@ -41,6 +42,7 @@ export default async function Page(props: Props) {
         <p className="meta"><Author name={post.author} role={post.role} look={post.look} /><Ago date={post.createdAt} />{post.editedAt && <span>edited</span>}{post.pinned && <b className="pin">Pinned</b>}</p>
         <h1>{post.title}</h1>
         {post.body && <p className="body">{post.body}</p>}
+        {post.pics.length > 0 && <Gallery list={post.pics} />}
         {post.videoUrl && <Video url={post.videoUrl} title={post.title} />}
         <React kind="post" id={post.id} list={post.reactions} off={post.locked || post.removedAt !== null} />
         <div className="does">
