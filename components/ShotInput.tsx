@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 
 // Shrinks the chosen screenshot before it is sent. Redrawing it also drops hidden details such as location.
-export default function ShotInput() {
+export default function ShotInput({ required = false, hint = "Optional. Only you, your opponent and the organiser can see it." }: { required?: boolean; hint?: string }) {
   const input = useRef<HTMLInputElement>(null);
   const [preview, setPreview] = useState("");
   const [note, setNote] = useState("");
@@ -26,7 +26,7 @@ export default function ShotInput() {
   }
   return (
     <div className="shot">
-      <label className="field"><span>Screenshot of the final score</span><input ref={input} name="shot" type="file" accept="image/*" onChange={(e) => choose(e.target.files?.[0])} /><small>Optional, but it settles arguments. Only you, your opponent and the organiser can see it.</small></label>
+      <label className="field"><span>Screenshot of the final score</span><input ref={input} name="shot" type="file" accept="image/*" required={required} onChange={(e) => choose(e.target.files?.[0])} /><small>{hint}</small></label>
       {preview && <img src={preview} alt="Your screenshot" />}{note && <p className="msg bad">{note}</p>}
     </div>
   );

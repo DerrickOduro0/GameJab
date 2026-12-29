@@ -2,7 +2,7 @@ import "server-only";
 import { asc, eq, inArray } from "drizzle-orm";
 import { applyResult, isBye, resultError, type Result } from "./cup";
 import type { Tx } from "./db";
-import { cups, entries, matches, scoreReports, type Match, type ScoreReport } from "./db/schema";
+import { cups, entries, matches, resultLog, scoreReports, type Match, type ScoreReport } from "./db/schema";
 import { done, fail, type FormState } from "./forms";
 import { notify } from "./notify";
 
@@ -16,8 +16,12 @@ export async function tellPlayers(tx: Tx, m: Match, text: (rival: string) => str
   for (const p of people) await notify(tx, [p.userId], text(people.find((x) => x.id !== p.id)!.name), `/matches/${m.id}`);
 }
 
+export type By = { userId: number | null; how: string; shot?: Uint8Array | null };
+const sayResult = (r: Result, home: string, away: string) =>
+  r.kind === "walkover" ? `${r.winner === "home" ? home : away} by no-show` : `${r.home}–${r.away}${r.home === r.away && r.homePens !== null ? ` (${r.homePens}–${r.awayPens} on penalties)` : ""}`;
+
 // Saves or removes a result and moves the bracket on. Used by the organiser, and when both players agree.
-export async function recordResult(tx: Tx, cupId: number, matchId: number, result: Result | null): Promise<FormState> {
+export async function recordResult(tx: Tx, cupId: number, matchId: number, result: Result | null, by: By): Promise<FormState> {
   const problem = result && resultError(result);
   if (problem) return fail(problem);
   if (!(await lockCup(tx, cupId))) return fail("That cup no longer exists.");
@@ -33,6 +37,8 @@ export async function recordResult(tx: Tx, cupId: number, matchId: number, resul
     if (m.homeId !== old.homeId || m.awayId !== old.awayId) stale.push(m.id);
   }
   if (stale.length) await tx.delete(scoreReports).where(inArray(scoreReports.matchId, stale));
+  const names = new Map((await tx.select({ id: entries.id, name: entries.name }).from(entries).where(inArray(entries.id, [match.homeId, match.awayId]))).map((e) => [e.id, e.name]));
+  await tx.insert(resultLog).values({ matchId, userId: by.userId, text: result ? `${sayResult(result, names.get(match.homeId)!, names.get(match.awayId)!)}, ${by.how}` : by.how, shot: by.shot ?? null });
   if (result) await tellPlayers(tx, after.find((m) => m.id === matchId)!, (rival) => `The result of your match against ${rival} is in.`);
   const champion = after.at(-1)!.winnerId !== null;
   await tx.update(cups).set({ status: champion ? "finished" : "live" }).where(eq(cups.id, cupId));

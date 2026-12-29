@@ -8,18 +8,10 @@ import { getDb } from "@/lib/db";
 import { entries, matches, scoreReports, users } from "@/lib/db/schema";
 import { done, fail, fields, firstError, scoreForm, type FormState } from "@/lib/forms";
 import { notify } from "@/lib/notify";
+import { readShot } from "@/lib/shot";
 import { lockCup, recordResult, sameScore, sayScore } from "@/lib/results";
 
 const refresh = () => revalidatePath("/", "layout");
-const MAX_SHOT = 700_000;
-
-async function readShot(file: FormDataEntryValue | null): Promise<Uint8Array | null | "bad"> {
-  if (!(file instanceof File) || file.size === 0) return null;
-  if (file.size > MAX_SHOT) return "bad";
-  const data = new Uint8Array(await file.arrayBuffer());
-  return data[0] === 0xff && data[1] === 0xd8 && data[2] === 0xff ? data : "bad"; // JPEG only
-}
-
 export async function reportScore(matchId: number, _: FormState, data: FormData): Promise<FormState> {
   const me = await requireUser();
   if (!Number.isInteger(matchId)) return fail("That match is gone.");
@@ -51,20 +43,23 @@ export async function reportScore(matchId: number, _: FormState, data: FormData)
     const rival = people.find((p) => p.id !== mine.id)!;
 
     const [old] = await tx.select({ shot: scoreReports.shot }).from(scoreReports).where(and(eq(scoreReports.matchId, matchId), eq(scoreReports.userId, me.id)));
-    const row = { ...said, shot: shot ?? old?.shot ?? null, createdAt: new Date() };
-    await tx.insert(scoreReports).values({ matchId, userId: me.id, ...row }).onConflictDoUpdate({ target: [scoreReports.matchId, scoreReports.userId], set: row });
     const [theirs] = rival.userId ? await tx.select().from(scoreReports).where(and(eq(scoreReports.matchId, matchId), eq(scoreReports.userId, rival.userId))) : [];
+    const agreed = theirs !== undefined && sameScore(said, theirs);
+    const picture = shot ?? old?.shot ?? null;
+    if (!picture && !noShow && !agreed) return fail(theirs ? "Add a screenshot of the final score, so the organiser can see who's right." : "Add a screenshot of the final score first.");
+    const row = { ...said, shot: picture, createdAt: new Date() };
+    await tx.insert(scoreReports).values({ matchId, userId: me.id, ...row }).onConflictDoUpdate({ target: [scoreReports.matchId, scoreReports.userId], set: row });
     const organisers = (await tx.select({ id: users.id }).from(users).where(inArray(users.role, ["organiser", "co_organiser"]))).map((u) => u.id);
     const desk = `/organiser/cups/${m.cupId}`;
 
-    if (theirs && sameScore(said, theirs)) {
-      const saved = await recordResult(tx, m.cupId, matchId, { kind: "score", home: home!, away: away!, homePens: said.homePens, awayPens: said.awayPens });
+    if (agreed) {
+      const saved = await recordResult(tx, m.cupId, matchId, { kind: "score", home: home!, away: away!, homePens: said.homePens, awayPens: said.awayPens }, { userId: me.id, how: "both players agreed" });
       return saved?.ok ? done("You both agree, so the result is saved.") : saved;
     }
     if (theirs || noShow) {
       await notify(tx, organisers, `${mine.name} and ${rival.name} need you to decide their ${cup.name} result.`, desk);
       if (!theirs) await notify(tx, [rival.userId], `${mine.name} says you didn't turn up. If you played, report the score.`, `/matches/${matchId}`);
-      return done(theirs ? "Your scores don't match, so the organiser will decide. A screenshot helps." : "Sent to the organiser to decide.");
+      return done(theirs ? "Your scores don't match, so the organiser will decide." : "Sent to the organiser to decide.");
     }
     if (!rival.userId) {
       await notify(tx, organisers, `${mine.name} reported ${sayScore(said)} against ${rival.name}. Please check it.`, desk);
@@ -84,10 +79,10 @@ export async function acceptReport(reportId: number): Promise<FormState> {
     const [r] = await tx.select({ report: scoreReports, match: matches }).from(scoreReports).innerJoin(matches, eq(matches.id, scoreReports.matchId)).where(eq(scoreReports.id, reportId));
     if (!r) return fail("That report is gone.");
     if (await ownMatch(me, r.match.id)) return fail(OWN);
-    const [entry] = await tx.select({ id: entries.id }).from(entries).where(and(eq(entries.cupId, r.match.cupId), eq(entries.userId, r.report.userId)));
+    const [entry] = await tx.select({ id: entries.id, name: entries.name }).from(entries).where(and(eq(entries.cupId, r.match.cupId), eq(entries.userId, r.report.userId)));
     const outcome: Result = r.report.noShow ? { kind: "walkover", winner: entry?.id === r.match.homeId ? "home" : "away" }
       : { kind: "score", home: r.report.home!, away: r.report.away!, homePens: r.report.homePens, awayPens: r.report.awayPens };
-    return recordResult(tx, r.match.cupId, r.match.id, outcome);
+    return recordResult(tx, r.match.cupId, r.match.id, outcome, { userId: me.id, how: `${entry?.name ?? "one player"}'s report picked` });
   });
   refresh();
   return result;

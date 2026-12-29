@@ -2,7 +2,7 @@ import "server-only";
 import { and, count, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { generateVAPIDKeys, sendNotification } from "web-push";
 import { getDb } from "./db";
-import { cups, devices, entries, matches, notifications, scoreReports, serverKeys, users } from "./db/schema";
+import { cups, devices, entries, matches, notifications, resultLog, scoreReports, serverKeys, users } from "./db/schema";
 import { notify } from "./notify";
 import { tellPlayers } from "./results";
 import { SITE_URL } from "./site";
@@ -73,7 +73,9 @@ export async function sendReminders() {
       await notify(tx, team, `${cup.name} ${cup.startsAt! > new Date() ? "starts within a day" : "is past its start time"} with ${n} of ${cup.capacity} players confirmed. Make the draw or choose a new date.`, `/organiser/cups/${cup.id}`);
     }
   });
-  await db.update(scoreReports).set({ shot: null }).where(and(isNotNull(scoreReports.shot), lt(scoreReports.createdAt, new Date(Date.now() - 14 * 86_400_000))));
+  const old = new Date(Date.now() - 14 * 86_400_000);
+  await db.update(scoreReports).set({ shot: null }).where(and(isNotNull(scoreReports.shot), lt(scoreReports.createdAt, old)));
+  await db.update(resultLog).set({ shot: null }).where(and(isNotNull(resultLog.shot), lt(resultLog.createdAt, old)));
 }
 
 // Any visit to the site also checks for reminders, at most twice a minute.

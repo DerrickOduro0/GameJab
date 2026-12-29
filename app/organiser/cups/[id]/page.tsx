@@ -8,11 +8,13 @@ import { acceptReport } from "@/app/actions/scores";
 import CupForm from "@/components/CupForm";
 import { name } from "@/components/Match";
 import Organiser from "@/components/Organiser";
+import ShotInput from "@/components/ShotInput";
+import { Ago } from "@/components/Bits";
 import { ActionButton, ActionForm, Field } from "@/components/ui";
 import { requireCupStaff } from "@/lib/auth";
 import { isBye, roundName } from "@/lib/cup";
 import { getDb } from "@/lib/db";
-import { cups, entries, matches, scoreReports, type Entry } from "@/lib/db/schema";
+import { cups, entries, matches, resultLog, scoreReports, users, type Entry } from "@/lib/db/schema";
 import { formatWhen, toLocalInput } from "@/lib/format";
 import { viewCup, type MatchView } from "@/lib/queries";
 import { sameScore, sayScore } from "@/lib/results";
@@ -34,7 +36,9 @@ function EntryRow({ e, locked }: { e: Entry; locked: boolean }) {
 
 type Said = { id: number; matchId: number; entryId: number | null; noShow: boolean; home: number | null; away: number | null; homePens: number | null; awayPens: number | null; hasShot: boolean };
 
-function MatchEditor({ m, cupId, phones, reports }: { m: MatchView; cupId: number; phones: Map<number, string>; reports: Said[] }) {
+type Logged = { id: number; matchId: number; text: string; by: string | null; createdAt: Date; hasShot: boolean };
+
+function MatchEditor({ m, cupId, phones, reports, log }: { m: MatchView; cupId: number; phones: Map<number, string>; reports: Said[]; log: Logged[] }) {
   const done = m.state === "done";
   const needsYou = !done && (reports.some((r) => r.noShow) || (reports.length > 1 && !sameScore(reports[0], reports[1])) || (reports.length === 1 && [m.home, m.away].some((p) => !p?.username)));
   const summary = done ? (m.walkover ? "no-show" : `${m.homeScore}–${m.awayScore}${m.homePens !== null ? ` (${m.homePens}–${m.awayPens} pens)` : ""}`) : m.state === "live" ? "live now" : m.playAt ? formatWhen(m.playAt) : "no time set";
@@ -52,7 +56,9 @@ function MatchEditor({ m, cupId, phones, reports }: { m: MatchView; cupId: numbe
       <ActionForm key={`${m.homeScore}-${m.awayScore}-${m.homePens}-${m.awayPens}`} action={saveScore.bind(null, cupId, m.id)} submit="Save result" className="grid2">
         {box("home", `${name(m, "home")} goals`, m.homeScore, true)}{box("away", `${name(m, "away")} goals`, m.awayScore, true)}
         {box("homePens", "Penalties, if level", m.homePens)}{box("awayPens", "Penalties, if level", m.awayPens)}
+        <ShotInput hint="Optional. The two players and your team can see it." />
       </ActionForm>
+      {log.length > 0 && <div className="log"><b>Result history</b><ul>{log.map((l) => <li key={l.id}>{l.text}{l.by && ` (${l.by})`}, <Ago date={l.createdAt} />{l.hasShot && <> <a href={`/api/shots/result/${l.id}`} target="_blank">See screenshot</a></>}</li>)}</ul></div>}
       <div className="acts">
         <ActionButton action={saveWalkover.bind(null, cupId, m.id, "home")} className="btn small line" confirm={`${name(m, "away")} didn't show?`}>{name(m, "home")} by no-show</ActionButton>
         <ActionButton action={saveWalkover.bind(null, cupId, m.id, "away")} className="btn small line" confirm={`${name(m, "home")} didn't show?`}>{name(m, "away")} by no-show</ActionButton>
@@ -73,10 +79,12 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const db = await getDb();
   const [cup] = await db.select().from(cups).where(eq(cups.id, id));
   if (!cup) notFound();
-  const [reports, people, view] = await Promise.all([
+  const [reports, people, view, log] = await Promise.all([
     db.select({ id: scoreReports.id, matchId: scoreReports.matchId, entryId: entries.id, noShow: scoreReports.noShow, home: scoreReports.home, away: scoreReports.away, homePens: scoreReports.homePens, awayPens: scoreReports.awayPens, hasShot: sql<boolean>`${scoreReports.shot} is not null` })
       .from(scoreReports).innerJoin(matches, eq(matches.id, scoreReports.matchId)).leftJoin(entries, and(eq(entries.cupId, matches.cupId), eq(entries.userId, scoreReports.userId))).where(eq(matches.cupId, id)).orderBy(asc(scoreReports.id)),
-    db.select().from(entries).where(eq(entries.cupId, id)).orderBy(asc(entries.createdAt), asc(entries.id)), viewCup(cup)]);
+    db.select().from(entries).where(eq(entries.cupId, id)).orderBy(asc(entries.createdAt), asc(entries.id)), viewCup(cup),
+    db.select({ id: resultLog.id, matchId: resultLog.matchId, text: resultLog.text, by: users.username, createdAt: resultLog.createdAt, hasShot: sql<boolean>`${resultLog.shot} is not null` })
+      .from(resultLog).innerJoin(matches, eq(matches.id, resultLog.matchId)).leftJoin(users, eq(users.id, resultLog.userId)).where(eq(matches.cupId, id)).orderBy(asc(resultLog.id))]);
   if (!owner) for (const e of people) e.phone = ""; // only the organiser sees phone numbers
   const drawn = cup.status === "live" || cup.status === "finished";
   const by = (s: Entry["status"]) => people.filter((e) => e.status === s);
@@ -104,7 +112,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         const all = view.matches.filter((m) => m.round === r && !isBye(m));
         const ready = all.filter((m) => m.home && m.away);
         return <div className="card" key={r}><h3>{roundName(r, view.rounds)}</h3>
-          {ready.map((m) => <MatchEditor key={m.id} m={m} cupId={id} phones={phones} reports={reports.filter((r) => r.matchId === m.id)} />)}
+          {ready.map((m) => <MatchEditor key={m.id} m={m} cupId={id} phones={phones} reports={reports.filter((r) => r.matchId === m.id)} log={log.filter((l) => l.matchId === m.id)} />)}
           {ready.length < all.length && <p>{all.length - ready.length} waiting on the round before.</p>}
           {all.some((m) => m.state !== "done") && <ActionForm action={setRoundTime.bind(null, id, r)} submit="Set for the round" tone="btn small line" className="inline"><Field label="Same kick-off for every match"><input name="playAt" type="datetime-local" /></Field></ActionForm>}
         </div>;

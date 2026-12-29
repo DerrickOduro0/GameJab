@@ -203,6 +203,16 @@ export const scoreReports = pgTable("score_reports", {
   createdAt: createdAt(),
 }, (t) => [uniqueIndex("score_reports_one").on(t.matchId, t.userId)]);
 
+// What happened to a match's result, newest last, so it's always clear who entered or changed it.
+export const resultLog = pgTable("result_log", {
+  id: serial("id").primaryKey(),
+  matchId: integer("match_id").notNull().references(() => matches.id, { onDelete: "cascade" }),
+  userId: integer("user_id").references(() => users.id, { onDelete: "set null" }), // empty when the site did it
+  text: text("text").notNull(), // "2–1, both players agreed"
+  shot: bytes("shot"), // added by staff, deleted after two weeks
+  createdAt: createdAt(),
+}, (t) => [index("result_log_match").on(t.matchId)]);
+
 // One row per phone or browser that asked for alerts. Signing out deletes it.
 export const devices = pgTable("devices", {
   endpoint: text("endpoint").primaryKey(),

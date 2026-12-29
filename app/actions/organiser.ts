@@ -11,7 +11,8 @@ import { cups, entries, matches, settings, videos } from "@/lib/db/schema";
 import { cupForm, done, fail, fields, firstError, localTime, registerForm, scoreForm, settingsForm, streamLink, videoForm, type FormState } from "@/lib/forms";
 import { formatWhen } from "@/lib/format";
 import { notify } from "@/lib/notify";
-import { cupMatches, lockCup, recordResult, tellPlayers } from "@/lib/results";
+import { cupMatches, lockCup, recordResult, tellPlayers, type By } from "@/lib/results";
+import { readShot } from "@/lib/shot";
 import { clearSample, fillSample } from "@/lib/sample";
 import { videoProblem } from "@/lib/video-check";
 
@@ -167,30 +168,35 @@ export async function setRoundTime(cupId: number, round: number, _: FormState, d
   return done(time.data ? "Kick-off set for the round." : "Kick-off removed.");
 }
 
-async function saveResult(cupId: number, matchId: number, result: Result | null): Promise<FormState> {
-  const outcome = await (await getDb()).transaction((tx) => recordResult(tx, cupId, matchId, result));
+async function saveResult(cupId: number, matchId: number, result: Result | null, by: By): Promise<FormState> {
+  const outcome = await (await getDb()).transaction((tx) => recordResult(tx, cupId, matchId, result, by));
   refresh();
   return outcome;
 }
 
 export async function saveScore(cupId: number, matchId: number, _: FormState, data: FormData): Promise<FormState> {
-  if (await ownMatch(await requireCupStaff(), matchId)) return fail(OWN);
+  const me = await requireCupStaff();
+  if (await ownMatch(me, matchId)) return fail(OWN);
   const form = scoreForm.safeParse(fields(data));
   if (!form.success) return firstError(form.error);
   const { home, away, homePens, awayPens } = form.data;
   if (home === null || away === null) return fail("Enter both scores.");
-  return saveResult(cupId, matchId, { kind: "score", home, away, homePens, awayPens });
+  const shot = await readShot(data.get("shot"));
+  if (shot === "bad") return fail("That picture didn't work. Try another screenshot.");
+  return saveResult(cupId, matchId, { kind: "score", home, away, homePens, awayPens }, { userId: me.id, how: "entered by hand", shot });
 }
 
 export async function saveWalkover(cupId: number, matchId: number, winner: "home" | "away"): Promise<FormState> {
-  if (await ownMatch(await requireCupStaff(), matchId)) return fail(OWN);
+  const me = await requireCupStaff();
+  if (await ownMatch(me, matchId)) return fail(OWN);
   if (winner !== "home" && winner !== "away") return fail("Unknown choice.");
-  return saveResult(cupId, matchId, { kind: "walkover", winner });
+  return saveResult(cupId, matchId, { kind: "walkover", winner }, { userId: me.id, how: "entered by hand" });
 }
 
 export async function clearResult(cupId: number, matchId: number): Promise<FormState> {
-  if (await ownMatch(await requireCupStaff(), matchId)) return fail(OWN);
-  return saveResult(cupId, matchId, null);
+  const me = await requireCupStaff();
+  if (await ownMatch(me, matchId)) return fail(OWN);
+  return saveResult(cupId, matchId, null, { userId: me.id, how: "Result removed" });
 }
 
 export async function setLive(cupId: number, matchId: number, live: boolean): Promise<FormState> {

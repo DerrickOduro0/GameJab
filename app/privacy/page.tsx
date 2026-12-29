@@ -7,7 +7,7 @@ const PARTS = [
   ["What we never ask for", "Your KONAMI ID, your eFootball User ID, or any password other than the one you make here."],
   ["Cookies", "One cookie keeps you signed in. We don't use advertising or tracking cookies. YouTube and TikTok videos load from those companies when a video plays, under their own privacy rules."],
   ["Connection addresses", "We briefly count sign-in and sign-up attempts by internet address, to stop abuse. The count is cleared within a few days."],
-  ["Score screenshots", "If you add one to a score report, only you, your opponent and the organisers can open it. It's deleted after two weeks. Crop out anything private first."],
+  ["Score screenshots", "The screenshots sent with scores can only be opened by the two players and the organisers. It's deleted after two weeks. Crop out anything private first."],
   ["Phone alerts", "If you turn them on, we keep the address your browser gives us for that device, and send alerts through your browser maker's service. Turning alerts off or signing out deletes it."],
   ["Leaving", "You can delete your account in Settings at any time. That removes your profile, posts, comments and number. Results from cups you played stay under your in-game username."],
 ];
