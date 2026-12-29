@@ -33,11 +33,11 @@ export function Countdown({ to }: { to: string }) {
   );
 }
 
-export function Share({ title }: { title: string }) {
+export function Share({ title, path, className = "btn ghost" }: { title: string; path?: string; className?: string }) {
   const [note, setNote] = useState("Share");
   return (
-    <button type="button" className="btn ghost" onClick={async () => {
-      const url = location.href.split("#")[0];
+    <button type="button" className={className} onClick={async () => {
+      const url = path ? location.origin + path : location.href.split("#")[0];
       try {
         if (navigator.share) return await navigator.share({ title, url });
         await navigator.clipboard.writeText(url);

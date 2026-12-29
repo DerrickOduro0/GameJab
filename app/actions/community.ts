@@ -2,7 +2,7 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { isStaff, overLimit, requireUser, type Me } from "@/lib/auth";
+import { isStaff, overLimit, requireUser, safePath, type Me } from "@/lib/auth";
 import { getDb, type Tx } from "@/lib/db";
 import { blocks, comments, cups, matches, notifications, posts, reports, users, votes } from "@/lib/db/schema";
 import { commentBody, done, fail, fields, firstError, postForm, REASONS, type FormState } from "@/lib/forms";
@@ -104,8 +104,8 @@ export async function deleteComment(id: number): Promise<FormState> {
   return done("Deleted.");
 }
 
-export async function vote(kind: "post" | "comment", id: number): Promise<FormState> {
-  const me = await requireUser();
+export async function vote(kind: "post" | "comment", id: number, from = "/community"): Promise<FormState> {
+  const me = await requireUser(safePath(from)); // back to the same page after signing in
   if (!isId(id) || (kind !== "post" && kind !== "comment")) return fail("That's gone.");
   if (await overLimit(`vote:${me.id}`, 120, 10)) return fail("Slow down a little.");
   const [table, column] = kind === "post" ? [posts, votes.postId] as const : [comments, votes.commentId] as const;

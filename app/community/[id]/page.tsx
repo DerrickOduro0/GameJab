@@ -12,7 +12,7 @@ import Video from "@/components/Video";
 import Vote from "@/components/Vote";
 import { getMe, isStaff } from "@/lib/auth";
 import { getPost } from "@/lib/community";
-import { TopicTag } from "@/components/PostCard";
+import { TalkIcon, TopicTag } from "@/components/PostCard";
 
 type Props = { params: Promise<{ id: string }> };
 const load = async ({ params }: Props) => {
@@ -33,16 +33,19 @@ export default async function Page(props: Props) {
   const mine = me !== null && me.id === post.authorId;
   return (
     <section className="band page"><div className="in slim">
-      <p className="meta"><Link href="/community">Community</Link><TopicTag topic={post.topic} /></p>
+      <p className="meta"><Link className="link" href="/community">‹ Back to Community</Link><TopicTag topic={post.topic} /></p>
       <article className="full">
         {post.removedAt && <p className="tag">Removed from the site. Only staff can see it.</p>}
         <p className="meta"><Author name={post.author} role={post.role} look={post.look} /><Ago date={post.createdAt} />{post.editedAt && <span>edited</span>}{post.pinned && <b className="pin">Pinned</b>}</p>
         <h1>{post.title}</h1>
         {post.body && <p className="body">{post.body}</p>}
         {post.videoUrl && <Video url={post.videoUrl} title={post.title} />}
-        <div className="tools">
+        <div className="does">
           <Vote kind="post" id={post.id} score={post.score} voted={post.voted} off={post.removedAt !== null} />
-          <Share title={post.title} />
+          <a className="do" href="#comments"><TalkIcon />Comment</a>
+          <Share title={post.title} className="do" />
+        </div>
+        <div className="tools">
           {me && !mine && <Report kind="post" id={post.id} />}
           {mine && !post.locked && !post.removedAt && <Link className="link" href={`/community/${post.id}/edit`}>Edit</Link>}
           {mine && <ActionButton className="link" action={deletePost.bind(null, post.id)} confirm="Tap to delete it and its comments">Delete</ActionButton>}
