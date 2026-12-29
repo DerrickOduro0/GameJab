@@ -2,7 +2,7 @@ import { and, asc, eq, sql } from "drizzle-orm";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
-  addEntry, clearResult, deleteCup, makeDraw, saveMatchDetails, saveScore, saveWalkover, setEntry, setLive, setRoundTime, setSignups, undoDraw, updateCup,
+  addEntry, clearResult, deleteCup, makeDraw, saveMatchDetails, saveScore, saveWalkover, setEntry, setDeadline, setLive, setRoundTime, setSignups, undoDraw, updateCup,
 } from "@/app/actions/organiser";
 import { acceptReport } from "@/app/actions/scores";
 import CupForm from "@/components/CupForm";
@@ -15,7 +15,8 @@ import { requireCupStaff } from "@/lib/auth";
 import { isBye, roundName } from "@/lib/cup";
 import { getDb } from "@/lib/db";
 import { cups, entries, matches, resultLog, scoreReports, users, type Entry } from "@/lib/db/schema";
-import { formatWhen, toLocalInput } from "@/lib/format";
+import { lastDay } from "@/lib/days";
+import { formatDay, formatWhen, toLocalInput } from "@/lib/format";
 import { viewCup, type MatchView } from "@/lib/queries";
 import { sameScore, sayScore } from "@/lib/results";
 import { isOverdue, STATUS } from "@/lib/status";
@@ -40,13 +41,14 @@ type Logged = { id: number; matchId: number; text: string; by: string | null; cr
 
 function MatchEditor({ m, cupId, phones, reports, log }: { m: MatchView; cupId: number; phones: Map<number, string>; reports: Said[]; log: Logged[] }) {
   const done = m.state === "done";
-  const needsYou = !done && (reports.some((r) => r.noShow) || (reports.length > 1 && !sameScore(reports[0], reports[1])) || (reports.length === 1 && [m.home, m.away].some((p) => !p?.username)));
-  const summary = done ? (m.walkover ? "no-show" : `${m.homeScore}–${m.awayScore}${m.homePens !== null ? ` (${m.homePens}–${m.awayPens} pens)` : ""}`) : m.state === "live" ? "live now" : m.playAt ? formatWhen(m.playAt) : "no time set";
+  const needsYou = !done && (m.chasedAt !== null || reports.some((r) => r.noShow) || (reports.length > 1 && !sameScore(reports[0], reports[1])) || (reports.length === 1 && [m.home, m.away].some((p) => !p?.username)));
+  const summary = done ? (m.walkover ? "no-show" : `${m.homeScore}–${m.awayScore}${m.homePens !== null ? ` (${m.homePens}–${m.awayPens} pens)` : ""}`) : m.state === "live" ? "live now" : m.playAt ? formatWhen(m.playAt) : m.dueAt ? `play by ${formatDay(lastDay(m.dueAt))}` : "no time set";
   const box = (field: string, label: string, value: number | null, required = false) =>
     <Field label={label}><input name={field} type="number" min={0} max={99} inputMode="numeric" required={required} defaultValue={value ?? ""} /></Field>;
   return (
     <details className={`editor ${m.state}`} open={needsYou || undefined}>
       <summary><span>{name(m, "home")} v {name(m, "away")}</span><small>{summary}</small>{needsYou ? <b className="badge">Needs you</b> : !done && reports.length > 0 && <small>waiting for the other player</small>}</summary>
+      {!done && m.chasedAt && <p>The deadline has passed. Enter the score, choose who goes through, or give them more time.</p>}
       {reports.length > 0 && <ul className="people">{reports.map((r) => (
         <li key={r.id}><div><b>{r.entryId === m.homeId ? name(m, "home") : name(m, "away")}</b><span>says {sayScore(r)}</span>{r.hasShot && <a href={`/api/shots/${r.id}`} target="_blank">See screenshot</a>}</div>
           {!done && <ActionButton action={acceptReport.bind(null, r.id)} confirm="Tap to make it final">Use this</ActionButton>}</li>
@@ -64,6 +66,7 @@ function MatchEditor({ m, cupId, phones, reports, log }: { m: MatchView; cupId: 
         <ActionButton action={saveWalkover.bind(null, cupId, m.id, "away")} className="btn small line" confirm={`${name(m, "home")} didn't show?`}>{name(m, "away")} by no-show</ActionButton>
         {done && <ActionButton action={clearResult.bind(null, cupId, m.id)} className="btn small line" confirm="Tap to remove result">Remove result</ActionButton>}
       </div>
+      {!done && m.dueAt && <ActionForm key={m.dueAt.toISOString()} action={setDeadline.bind(null, cupId, { match: m.id })} submit="Save deadline" tone="btn small line" className="inline"><Field label="Play by the end of"><input name="day" type="date" required defaultValue={toLocalInput(lastDay(m.dueAt)).slice(0, 10)} /></Field></ActionForm>}
       <ActionForm key={toLocalInput(m.playAt) + m.streamUrl} action={saveMatchDetails.bind(null, cupId, m.id)} submit="Save details" tone="btn line" className="grid2">
         <Field label="Kick-off"><input name="playAt" type="datetime-local" defaultValue={toLocalInput(m.playAt)} /></Field>
         <Field label="YouTube link for this match"><input name="streamUrl" type="url" placeholder="https://" defaultValue={m.streamUrl} /></Field>
@@ -114,7 +117,8 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
         return <div className="card" key={r}><h3>{roundName(r, view.rounds)}</h3>
           {ready.map((m) => <MatchEditor key={m.id} m={m} cupId={id} phones={phones} reports={reports.filter((r) => r.matchId === m.id)} log={log.filter((l) => l.matchId === m.id)} />)}
           {ready.length < all.length && <p>{all.length - ready.length} waiting on the round before.</p>}
-          {all.some((m) => m.state !== "done") && <ActionForm action={setRoundTime.bind(null, id, r)} submit="Set for the round" tone="btn small line" className="inline"><Field label="Same kick-off for every match"><input name="playAt" type="datetime-local" /></Field></ActionForm>}
+          {cup.roundDays > 0 ? ready.some((m) => m.state !== "done") && <ActionForm action={setDeadline.bind(null, id, { round: r })} submit="Set for the round" tone="btn small line" className="inline"><Field label="Same deadline for every match"><input name="day" type="date" required /></Field></ActionForm>
+            : all.some((m) => m.state !== "done") && <ActionForm action={setRoundTime.bind(null, id, r)} submit="Set for the round" tone="btn small line" className="inline"><Field label="Same kick-off for every match"><input name="playAt" type="datetime-local" /></Field></ActionForm>}
         </div>;
       })}</>}
 

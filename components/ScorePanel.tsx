@@ -23,7 +23,7 @@ export default async function ScorePanel({ m }: { m: MatchView }) {
   const mine = reports.find((r) => r.userId === me.id);
   const theirs = reports.find((r) => r.userId !== me.id);
   const rival = people.find((p) => p.userId === me.id)!.id === m.homeId ? name(m, "away") : name(m, "home");
-  if (m.playAt && m.state !== "live" && m.playAt.getTime() > Date.now()) return <div className="card"><h3>Your match</h3><p>Come back here after kick-off to report the score. Streaming it? <Link href={`/watch/live?match=${m.id}`}>Add your stream</Link></p></div>;
+  if (!m.dueAt && m.playAt && m.state !== "live" && m.playAt.getTime() > Date.now()) return <div className="card"><h3>Report the score</h3><p>Come back here after kick-off. Streaming it? <Link href={`/watch/live?match=${m.id}`}>Add your stream</Link></p></div>;
 
   const action = reportScore.bind(null, m.id);
   const box = (field: string, label: string, value: number | null | undefined, required = false) =>
@@ -38,14 +38,14 @@ export default async function ScorePanel({ m }: { m: MatchView }) {
       </>}
       {mine && <p>{!theirs ? `Waiting for ${rival} to agree.` : sameScore(mine, theirs) ? "" : `${rival} says ${sayScore(theirs)}. The organiser will decide.`}</p>}
       {!mine && !theirs && <p>It counts once {rival} agrees. Streaming it? <Link href={`/watch/live?match=${m.id}`}>Add your stream</Link></p>}
-      <details open={!mine && !theirs}><summary>{mine ? "Change what I reported" : theirs ? "That's not right" : "Enter the score"}</summary>
+      <details open={!mine && !theirs && !m.dueAt}><summary>{mine ? "Change what I reported" : theirs ? "That's not right" : "Enter the score"}</summary>
         <ActionForm key={JSON.stringify(mine ?? null)} action={action} submit="Send the score" className="grid2">
           {box("home", `${name(m, "home")} goals`, mine?.home, true)}{box("away", `${name(m, "away")} goals`, mine?.away, true)}
           {box("homePens", "Penalties, if level", mine?.homePens)}{box("awayPens", "Penalties, if level", mine?.awayPens)}
           <ShotInput required={!mine?.hasShot} hint={mine?.hasShot ? "Leave this empty to keep the one you sent." : "Take it on the full-time screen. Only you, your opponent and the organiser can see it."} />
         </ActionForm>
       </details>
-      <details><summary>{rival} didn&apos;t turn up</summary><ActionForm action={action} submit="Tell the organiser" tone="btn small line"><input type="hidden" name="noShow" value="on" /><p>The organiser decides. Wait at least 15 minutes after kick-off, and add a screenshot of your messages if you have one.</p><ShotInput hint="Optional. Only you, your opponent and the organiser can see it." /></ActionForm></details>
+      <details><summary>{rival} didn&apos;t turn up</summary><ActionForm action={action} submit="Tell the organiser" tone="btn small line"><input type="hidden" name="noShow" value="on" /><p>The organiser decides. {m.dueAt ? "Only use this if you agreed a time." : "Wait at least 15 minutes after kick-off."} You can add a screenshot of your messages if you have one.</p><ShotInput hint="Optional. Only you, your opponent and the organiser can see it." /></ActionForm></details>
     </div>
   );
 }

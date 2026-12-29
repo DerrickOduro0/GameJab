@@ -128,7 +128,7 @@ export const getScores = cache(async (): Promise<ScoreCard[]> => {
     .filter((c) => c.cup.status === "live" || c.cup.status === "finished").slice(0, 3).map((c) => viewCup(c.cup)));
   const cards = views.flatMap((v) => v.matches.filter((m) => m.home && m.away).map((match) => ({ match, cup: v.cup.name, rounds: v.rounds })));
   const rank = { live: 0, scheduled: 1, done: 2 };
-  const time = (c: ScoreCard) => c.match.playAt?.getTime() ?? 0;
+  const time = (c: ScoreCard) => (c.match.playAt ?? c.match.dueAt)?.getTime() ?? 0;
   return cards.sort((a, b) => rank[a.match.state] - rank[b.match.state] || (a.match.state === "done" ? time(b) - time(a) : time(a) - time(b))).slice(0, 14);
 });
 

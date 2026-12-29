@@ -1,14 +1,17 @@
 import Link from "next/link";
 import { isBye, roundName } from "@/lib/cup";
-import { formatWhen } from "@/lib/format";
+import { lastDay } from "@/lib/days";
+import { formatDay, formatWhen } from "@/lib/format";
 import type { MatchView } from "@/lib/queries";
 import { Crest } from "./Crest";
 
 export const name = (m: MatchView, side: "home" | "away") => m[side]?.name ?? (isBye(m) ? "Bye" : "To be decided");
 
+// When it's played: an agreed or set time if there is one, or else the last day.
+export const whenText = (m: Pick<MatchView, "playAt" | "dueAt">) => (m.playAt ? formatWhen(m.playAt) : m.dueAt ? `Play by ${formatDay(lastDay(m.dueAt))}` : "Time to be set");
 const note = (m: MatchView) =>
   isBye(m) ? "Straight through" : m.state === "live" ? "Live" : m.walkover ? "No-show" : m.homePens !== null ? `Penalties ${m.homePens}–${m.awayPens}`
-    : m.state === "done" ? "Full time" : m.playAt ? formatWhen(m.playAt) : "Time to be set";
+    : m.state === "done" ? "Full time" : whenText(m);
 
 export function MatchBox({ m }: { m: MatchView }) {
   const inside = <>

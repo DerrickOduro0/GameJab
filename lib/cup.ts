@@ -94,7 +94,7 @@ export function applyResult(matches: BracketMatch[], matchId: number, result: Re
 
   Object.assign(match, blank);
   if (result?.kind === "walkover") {
-    Object.assign(match, { walkover: true, state: "done", winnerId: result.winner === "home" ? match.homeId : match.awayId });
+    Object.assign(match, { walkover: true, state: "done", winnerId: result.winner === "home" ? match.homeId : match.awayId, homeScore: result.winner === "home" ? 3 : 0, awayScore: result.winner === "home" ? 0 : 3 });
   } else if (result) {
     const problem = resultError(result);
     if (problem) throw new Error(problem);

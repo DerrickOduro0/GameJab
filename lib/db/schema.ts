@@ -59,6 +59,7 @@ export const cups = pgTable("cups", {
   capacity: integer("capacity").notNull().default(16),
   status: cupStatus("status").notNull().default("draft"),
   startsAt: when("starts_at"),
+  roundDays: integer("round_days").notNull().default(0), // days to play each round, or 0 when the organiser sets kick-off times
   warnedAt: when("warned_at"), // when organisers were told it starts soon and isn't drawn
   streamUrl: text("stream_url").notNull().default(""),
   sample: boolean("sample").notNull().default(false),
@@ -93,7 +94,23 @@ export const matches = pgTable("matches", {
   playAt: when("play_at"),
   streamUrl: text("stream_url").notNull().default(""),
   remindedAt: when("reminded_at"), // when players were told it starts soon
-}, (t) => [uniqueIndex("matches_place").on(t.cupId, t.round, t.slot), index("matches_state").on(t.state)]);
+  dueAt: when("due_at"), // midnight at the end of the last day to play it
+  warnedAt: when("warned_at"), // when players got the last warning before that
+  chasedAt: when("chased_at"), // when organisers were asked to decide it
+  extended: boolean("extended").notNull().default(false), // given one extra day
+}, (t) => [uniqueIndex("matches_place").on(t.cupId, t.round, t.slot), index("matches_state").on(t.state), index("matches_due").on(t.dueAt)]);
+
+// One player's own plan for a match: a reminder, whether they're ready, and a time they've suggested.
+export const plans = pgTable("plans", {
+  matchId: integer("match_id").notNull().references(() => matches.id, { onDelete: "cascade" }),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  remindAt: when("remind_at"),
+  readyAt: when("ready_at"),
+  offerAt: when("offer_at"),
+}, (t) => [primaryKey({ columns: [t.matchId, t.userId] }), index("plans_remind").on(t.remindAt)]);
+
+// When the site last did a regular job, such as sending reminders.
+export const jobs = pgTable("jobs", { name: text("name").primaryKey(), ranAt: when("ran_at").notNull() });
 
 // Someone's own live stream. It drops off the site by itself, in case they forget to end it.
 export const streams = pgTable("streams", {
@@ -231,6 +248,7 @@ export const serverKeys = pgTable("server_keys", {
 });
 
 export type ScoreReport = typeof scoreReports.$inferSelect;
+export type Plan = typeof plans.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type Cup = typeof cups.$inferSelect;
 export type Entry = typeof entries.$inferSelect;

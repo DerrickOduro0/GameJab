@@ -39,7 +39,7 @@ export async function reportScore(matchId: number, _: FormState, data: FormData)
     const mine = people.find((p) => p.userId === me.id);
     if (!mine) return fail("Only the two players can report this score.");
     if (m.state === "done") return fail("The result is already in. Message the organiser if it's wrong.");
-    if (m.playAt && m.state !== "live" && m.playAt.getTime() > Date.now()) return fail("You can report the score once the match has kicked off.");
+    if (!m.dueAt && m.playAt && m.state !== "live" && m.playAt.getTime() > Date.now()) return fail("You can report the score once the match has kicked off.");
     const rival = people.find((p) => p.id !== mine.id)!;
 
     const [old] = await tx.select({ shot: scoreReports.shot }).from(scoreReports).where(and(eq(scoreReports.matchId, matchId), eq(scoreReports.userId, me.id)));

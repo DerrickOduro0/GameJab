@@ -50,6 +50,7 @@ export const cupForm = z.object({
   rules: long("the rules", 3000),
   capacity: z.coerce.number().refine((n) => [4, 8, 16, 32, 64].includes(n), "Choose a cup size."),
   startsAt: localTime,
+  roundDays: z.coerce.number().refine((n) => [0, 1, 2, 3, 5, 7].includes(n), "Choose how long each round lasts.").default(0),
   streamUrl: streamLink,
 });
 

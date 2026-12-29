@@ -6,11 +6,11 @@ import type { CupView } from "@/lib/queries";
 import { Trophy } from "./Bits";
 import { Crest } from "./Crest";
 import { Countdown } from "./Live";
-import { MatchRow } from "./Match";
+import { MatchRow, whenText } from "./Match";
 
 export const spotlight = ({ matches }: CupView) =>
   matches.find((m) => m.state === "live")
-  ?? matches.filter((m) => m.state === "scheduled" && m.home && m.away).sort((a, b) => (a.playAt?.getTime() ?? Infinity) - (b.playAt?.getTime() ?? Infinity))[0]
+  ?? matches.filter((m) => m.state === "scheduled" && m.home && m.away).sort((a, b) => ((a.playAt ?? a.dueAt)?.getTime() ?? Infinity) - ((b.playAt ?? b.dueAt)?.getTime() ?? Infinity))[0]
   ?? null;
 
 // The broadcast-style card over the stadium.
@@ -26,7 +26,7 @@ export function Scoreboard({ view }: { view: CupView }) {
     <div className="board">
       <p>{live ? <b className="live">Live</b> : <b>Next match</b>} {roundName(m.round, view.rounds)}</p>
       <div className="versus">{[m.home, m.away].map((p) => <span key={p.id}><Crest name={p.name} look={p.look} size={52} />{p.name}</span>)}<i>v</i></div>
-      {!live && m.playAt && <><Countdown to={m.playAt.toISOString()} /><p>{formatWhen(m.playAt)}</p></>}
+      {!live && m.playAt ? <><Countdown to={m.playAt.toISOString()} /><p>{formatWhen(m.playAt)}</p></> : !live && m.dueAt && <><Countdown to={m.dueAt.toISOString()} late="Result coming soon" label="Time left to play" /><p>{whenText(m)}</p></>}
       <Link className="btn" href={`/matches/${m.id}`}>{live ? "Watch and chat" : "Match page"}</Link>
     </div>
   );

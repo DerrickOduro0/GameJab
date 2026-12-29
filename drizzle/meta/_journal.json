@@ -57,6 +57,13 @@
       "when": 1798561115360,
       "tag": "0007_result_log",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798561799473,
+      "tag": "0008_match_days",
+      "breakpoints": true
     }
   ]
 }

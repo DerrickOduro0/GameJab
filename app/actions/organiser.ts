@@ -1,5 +1,5 @@
 "use server";
-import { and, count, eq, inArray, ne } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { randomInt } from "node:crypto";
@@ -9,7 +9,8 @@ import { buildBracket, type Result } from "@/lib/cup";
 import { getDb, type Tx } from "@/lib/db";
 import { cups, entries, matches, settings, videos } from "@/lib/db/schema";
 import { cupForm, done, fail, fields, firstError, localTime, registerForm, scoreForm, settingsForm, streamLink, videoForm, type FormState } from "@/lib/forms";
-import { formatWhen } from "@/lib/format";
+import { deadline, endOfDay, lastDay } from "@/lib/days";
+import { formatDay, formatWhen, fromLocalInput } from "@/lib/format";
 import { notify } from "@/lib/notify";
 import { cupMatches, lockCup, recordResult, tellPlayers, type By } from "@/lib/results";
 import { readShot } from "@/lib/shot";
@@ -132,11 +133,12 @@ export async function makeDraw(cupId: number): Promise<FormState> {
     if (!cup || cup.status === "live" || cup.status === "finished") return fail("The draw has already been made.");
     const players = await tx.select({ id: entries.id, userId: entries.userId }).from(entries).where(and(eq(entries.cupId, cupId), eq(entries.status, "approved")));
     if (players.length < 2) return fail("Confirm at least two players first.");
+    const due = cup.roundDays ? deadline(cup.roundDays, cup.startsAt ?? new Date()) : null;
     await tx.insert(matches).values(buildBracket(shuffle(players.map((p) => p.id))).map(({ id: _, ...m }) => ({
-      ...m, cupId, playAt: m.round === 0 ? cup.startsAt : null,
+      ...m, cupId, playAt: m.round === 0 && !cup.roundDays ? cup.startsAt : null, dueAt: cup.roundDays && m.homeId !== null && m.awayId !== null && m.state !== "done" ? due : null,
     })));
     await tx.update(cups).set({ status: "live" }).where(eq(cups.id, cupId));
-    await notify(tx, players.map((p) => p.userId), `The draw for ${cup.name} is out. See who you play first.`, `/cups/${cup.slug}`);
+    await notify(tx, players.map((p) => p.userId), `The draw for ${cup.name} is out. See who you play first${due ? `, and play by the end of ${formatDay(lastDay(due))}` : ""}.`, `/cups/${cup.slug}`);
     return done("The draw is made and the bracket is live.");
   });
   refresh();
@@ -154,6 +156,24 @@ export async function undoDraw(cupId: number): Promise<FormState> {
   });
   refresh();
   return result;
+}
+
+// The organiser's own deadline for a round, or for one match. It also clears earlier warnings.
+export async function setDeadline(cupId: number, at: { round: number } | { match: number }, _: FormState, data: FormData): Promise<FormState> {
+  await requireCupStaff();
+  const day = fromLocalInput(`${data.get("day")}T12:00`);
+  if (!day) return fail("Choose a day.");
+  const dueAt = endOfDay(day);
+  if (dueAt <= new Date()) return fail("That day has passed. Choose a later one.");
+  const n = await (await getDb()).transaction(async (tx) => {
+    const cup = await lockCup(tx, cupId);
+    if (!cup?.roundDays) return -1;
+    const changed = await tx.update(matches).set({ dueAt, warnedAt: null, chasedAt: null, extended: false }).where(and(eq(matches.cupId, cupId), "round" in at ? eq(matches.round, at.round) : eq(matches.id, at.match), ne(matches.state, "done"), isNotNull(matches.homeId), isNotNull(matches.awayId))).returning();
+    for (const m of changed) await tellPlayers(tx, m, (rival) => `You have until the end of ${formatDay(lastDay(dueAt))} to play ${rival}.`);
+    return changed.length;
+  });
+  refresh();
+  return n > 0 ? done("Deadline saved, and the players have been told.") : fail(n < 0 ? "This cup uses set kick-off times." : "There's nothing left to play there.");
 }
 
 export async function setRoundTime(cupId: number, round: number, _: FormState, data: FormData): Promise<FormState> {

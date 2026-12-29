@@ -3,6 +3,7 @@ import { and, count, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm
 import { generateVAPIDKeys, sendNotification } from "web-push";
 import { getDb } from "./db";
 import { cups, devices, entries, matches, notifications, resultLog, scoreReports, serverKeys, users } from "./db/schema";
+import { runMatchDays } from "./settle";
 import { notify } from "./notify";
 import { tellPlayers } from "./results";
 import { SITE_URL } from "./site";
@@ -51,6 +52,7 @@ export async function sendAlerts(ids: number[]) {
 // Tells players their match starts soon. Each match is claimed once, so running this often or twice is safe.
 export async function sendReminders() {
   const db = await getDb();
+  await runMatchDays();
   await db.transaction(async (tx) => {
     const due = await tx.update(matches).set({ remindedAt: new Date() }).where(and(
       eq(matches.state, "scheduled"), isNull(matches.remindedAt), isNotNull(matches.homeId), isNotNull(matches.awayId),
