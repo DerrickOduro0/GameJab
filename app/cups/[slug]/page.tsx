@@ -1,8 +1,11 @@
+import type { CSSProperties } from "react";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import CupBracket from "@/components/CupBracket";
 import { LiveRefresh, Share } from "@/components/Live";
-import { MatchRow } from "@/components/Match";
+import Fixture from "@/components/Fixture";
+import Picture from "@/components/Picture";
+import { groupColour } from "@/lib/shape";
 import Register from "@/components/Register";
 import Thread from "@/components/Thread";
 import Link from "next/link";
@@ -16,8 +19,10 @@ import { getMe } from "@/lib/auth";
 import { isBye } from "@/lib/cup";
 import { explain } from "@/lib/league";
 import { formatWhen } from "@/lib/format";
-import { getCup } from "@/lib/queries";
+import { getCup, type MatchView } from "@/lib/queries";
 import { isOverdue, STATUS } from "@/lib/status";
+
+const grouped = (list: MatchView[]) => [...new Set(list.map((m) => m.grp ?? 0))].sort((a, b) => a - b).map((g) => [g, list.filter((m) => (m.grp ?? 0) === g)] as const);
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ view?: string }> };
 
@@ -56,9 +61,9 @@ export default async function CupPage({ params, searchParams }: Props) {
       <div className="cuptabs"><Halves links={tabs.map(([k, label]) => [k === tabs[0][0] ? here : `${here}?view=${k}`, label])} on={tab === tabs[0][0] ? here : `${here}?view=${tab}`} /></div>
       {showing && tab !== "chat" && tab !== "info" && <section className="band"><div className="in"><OnAir live={showing} /></div></section>}
       <section className="band page"><div className="in">
-        {tab === "bracket" && <CupBracket view={view} />}
-        {tab === "table" && <><Key format={cup.format} /><div className={tables.length > 1 ? "tables" : undefined}>{tables.map((t) => <div className="card flat" key={t.name}>{tables.length > 1 && <h3>{t.name}</h3>}<Standings table={t} format={cup.format} me={me?.username} /></div>)}</div></>}
-        {tab === "matches" && <div className="days">{parts.map((p) => <details className="day" key={p.key} open={parts.length < 2 || p.key === now}><summary>{p.title}</summary><ul className="rows">{p.list.map((m) => <MatchRow key={m.id} m={m} group={tables.length > 1} />)}</ul></details>)}</div>}
+        {tab === "bracket" && <><CupBracket view={view} /><div className="acts mid"><Picture src={`${here}/picture?of=bracket`} title={`${cup.name} bracket`} /></div></>}
+        {tab === "table" && <><div className="ends"><Key format={cup.format} /><Picture src={`${here}/picture?of=table`} title={`${cup.name} ${tables.length > 1 ? "groups" : "table"}`} /></div><div className="tables">{tables.map((t, i) => <div className="group" key={t.name} style={{ "--g": groupColour(i) } as CSSProperties}><Standings table={t} title={tables.length > 1 ? t.name : undefined} format={cup.format} me={me?.username} />{tables.length > 1 && <Picture src={`${here}/picture?of=group${i}`} title={`${cup.name} ${t.name} fixtures`} label="Fixtures picture" />}</div>)}</div></>}
+        {tab === "matches" && <div className="days">{parts.map((p) => <details className="day" key={p.key} open={parts.length < 2 || p.key === now}><summary>{p.title}</summary><div className="fixtures">{grouped(p.list).map(([g, list]) => <section key={g} style={{ "--g": groupColour(g) } as CSSProperties}>{tables.length > 1 && p.key.startsWith("table") && <h3>{tables[g]?.name}</h3>}<ul>{list.map((m) => <Fixture key={m.id} m={m} />)}</ul></section>)}</div>{p.list.length > 0 && <div className="acts mid"><Picture src={`${here}/picture?of=${p.key}`} title={`${cup.name} ${p.title}`} /></div>}</details>)}</div>}
         {tab === "info" && <div className="hub">
           <div className="lane">
             {open && <div id="enter"><Register view={view} /></div>}

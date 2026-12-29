@@ -1,18 +1,54 @@
-import type { CupView } from "@/lib/queries";
+import Link from "next/link";
+import type { CSSProperties } from "react";
+import { bracketShape } from "@/lib/shape";
+import { isBye } from "@/lib/cup";
+import type { CupView, MatchView } from "@/lib/queries";
 import Bracket from "./Bracket";
-import { MatchBox } from "./Match";
+import { cupColours, Trophy } from "./Bits";
 import { Crest } from "./Crest";
-import { Trophy } from "./Bits";
+import { name, whenText } from "./Match";
+
+// One tie: a crest, a name and a score for each player.
+function Tie({ m }: { m: MatchView }) {
+  const note = m.state === "live" ? "Live" : m.walkover && !isBye(m) ? "No-show" : m.homePens !== null ? `Pens ${m.homePens}–${m.awayPens}` : null;
+  const inside = <>
+    {(["home", "away"] as const).map((side) => {
+      const p = m[side], id = side === "home" ? m.homeId : m.awayId, score = side === "home" ? m.homeScore : m.awayScore;
+      return <span key={side} className={!p ? "tbd" : m.winnerId === id ? "won" : m.winnerId ? "lost" : undefined}>
+        <i>{p ? <Crest name={p.name} look={p.look} size={24} /> : <u />}{score !== null && <b>{score}</b>}</i><em>{p ? p.name : isBye(m) ? "Bye" : "TBD"}</em>
+      </span>;
+    })}
+    {note && <small>{note}</small>}
+  </>;
+  return m.home && m.away ? <Link href={`/matches/${m.id}`} className={`tile ${m.state}`} title={`${name(m, "home")} v ${name(m, "away")}`}>{inside}</Link> : <div className="tile">{inside}</div>;
+}
 
 export default function CupBracket({ view }: { view: CupView }) {
-  const ko = view.matches.filter((m) => m.stage === "ko");
-  const current = ko.find((m) => m.state !== "done")?.round ?? view.rounds - 1;
-  const won = ko.find((m) => m.round === view.rounds - 1 && m.winnerId !== null);
-  const champion = won ? (won.winnerId === won.homeId ? won.home : won.away) : null;
-  return <Bracket prize={<div className={champion ? "slot gold" : "slot"}><div><Trophy size={62} tone={champion ? "gold" : "silver"} />{champion ? <p><Crest name={champion.name} look={champion.look} size={22} /><b>{champion.name}</b><small>Champion</small></p> : <p><small>Who will lift it?</small></p>}</div></div>} columns={Array.from({ length: view.rounds }, (_, r) => ({
-    name: ko.find((m) => m.round === r)!.label,
-    active: r === current,
-    gold: ko.filter((m) => m.round === r).map((m) => !!won && m.winnerId === won.winnerId), // the champion's road to the trophy
-    boxes: ko.filter((m) => m.round === r).map((m) => <MatchBox key={m.id} m={m} />),
-  }))} />;
+  const { sides, final, champion, rounds } = bracketShape(view);
+  const current = rounds.flat().find((m) => m.state !== "done" && m.home && m.away);
+  const gold = (m?: MatchView) => !!champion && !!m && m.winnerId === (final.winnerId);
+  const [a, b] = cupColours(view.cup.name);
+  const half = (side: "left" | "right") => {
+    const columns = sides[side].map((c) => (
+      <section key={c.round} aria-label={c.semi ? `${c.list[0].label} and ${c.semi.label.toLowerCase()}` : c.list[0].label} className={c.semi ? "merged" : undefined}>
+        {c.list.map((m) => <div key={m.id} className={`slot${gold(m) ? " gold" : ""}`}><Tie m={m} /></div>)}
+        {c.semi && <div className={`semi${gold(c.list[0]) ? " up" : ""}${gold(c.list[1]) ? " down" : ""}${gold(c.semi) ? " gold" : ""}`}><Tie m={c.semi} /></div>}
+      </section>));
+    return <div className={`half ${side === "left" ? "west" : "east"}`}>{side === "left" ? columns : columns.reverse()}</div>;
+  };
+  return (
+    <div className="arena" style={{ "--c1": a, "--c2": b } as CSSProperties}>
+      <h2>{view.days ? "Knockout" : "Bracket"}</h2>
+      <p>{champion ? `${champion.name} won it` : current ? `${current.label} now. ${whenText(current)}` : "The road to the trophy"}</p>
+      <Bracket>
+        {sides.left.length > 0 && half("left")}
+        <section className="centre" aria-label="Final">
+          <div><h3>Final</h3><Tie m={final} /></div>
+          <Trophy size={64} tone={champion ? "gold" : "silver"} />
+          <div>{champion ? <><Crest name={champion.name} look={champion.look} size={30} /><b>{champion.name}</b><small className="champ">Champion</small></> : <small>Who will lift it?</small>}</div>
+        </section>
+        {sides.right.length > 0 && half("right")}
+      </Bracket>
+    </div>
+  );
 }

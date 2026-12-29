@@ -5,14 +5,14 @@ import FlagMark from "./Flag";
 import { Crest } from "./Crest";
 
 // One league or group table. The coloured edge marks who goes through.
-export default function Standings({ table, format, me }: { table: TableView; format: Format; me?: string }) {
+export default function Standings({ table, format, me, title }: { title?: string; table: TableView; format: Format; me?: string }) {
   const through = format.kind === "swiss" || format.kind === "groups_knockout" ? format.through : 0;
   const skip = format.kind === "swiss" ? straight(through) : 0;
   const zone = (i: number, out: boolean) => (out || i >= through ? undefined : skip && i >= skip ? "maybe" : "through");
   return (
     <div className="standings">
       <table className="table">
-        <thead><tr><th>#</th><th>Player</th><th><abbr title="Played">P</abbr></th><th><abbr title="Won">W</abbr></th><th><abbr title="Drawn">D</abbr></th><th><abbr title="Lost">L</abbr></th><th className="opt">Goals</th><th><abbr title="Goal difference">GD</abbr></th><th><abbr title="Points">Pts</abbr></th></tr></thead>
+        <thead><tr>{title ? <th colSpan={2} className="gname">{title}</th> : <><th>#</th><th>Player</th></>}<th><abbr title="Played">P</abbr></th><th><abbr title="Won">W</abbr></th><th><abbr title="Drawn">D</abbr></th><th><abbr title="Lost">L</abbr></th><th className="opt">Goals</th><th><abbr title="Goal difference">GD</abbr></th><th><abbr title="Points">Pts</abbr></th></tr></thead>
         <tbody>{table.rows.map((r, i) => (
           <tr key={r.id} className={[zone(i, r.out), r.player.username && r.player.username === me ? "mine" : ""].filter(Boolean).join(" ") || undefined}>
             <td>{i + 1}</td>

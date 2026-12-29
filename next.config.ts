@@ -20,6 +20,7 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Loaded from node_modules as they are. PGlite is the local development database only.
   serverExternalPackages: ["@electric-sql/pglite", "web-push"],
+  outputFileTracingIncludes: { "/cups/\\[slug\\]/picture": ["./assets/*.ttf"] },
   outputFileTracingExcludes: { "/*": ["./node_modules/@electric-sql/**", "./.data/**"] },
   async headers() {
     return [

@@ -16,6 +16,7 @@ export function Trophy({ size = 40, tone = "gold" }: { size?: number; tone?: "go
 }
 
 const ART = [["#ff5d47", "#a51f45"], ["#3f7bff", "#3a2a9c"], ["#ffab2e", "#d1432f"], ["#e0489a", "#6a2293"], ["#12a5b8", "#1c4b8f"]];
+export const cupColours = (name: string) => ART[hash(name) % ART.length];
 export function CupArt({ name, done, tile = false }: { name: string; done?: boolean; tile?: boolean }) {
   const n = hash(name);
   const [a, b] = ART[n % ART.length];
