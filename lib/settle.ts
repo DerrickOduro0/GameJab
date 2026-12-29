@@ -4,6 +4,7 @@ import { endOfDay, lastDay, READY_BY, verdict, WARN } from "./days";
 import { getDb, type Tx } from "./db";
 import { cups, entries, matches, plans, scoreReports, type Match } from "./db/schema";
 import { tendFlag } from "./flag";
+import { tendFriendlies } from "./friendly";
 import { formatDay, formatWhen } from "./format";
 import { notify } from "./notify";
 import { lockCup, recordResult, staffIds, tellPlayers } from "./results";
@@ -55,6 +56,8 @@ async function settle(tx: Tx, cupId: number, id: number) {
   const cup = await lockCup(tx, cupId);
   const [m] = await tx.select().from(matches).where(eq(matches.id, id));
   if (!cup || !m || m.state === "done" || m.chasedAt || !m.dueAt || m.dueAt > new Date() || m.homeId === null || m.awayId === null) return; // changed while we waited
+  // Nobody decides a friendly for them: if they haven't agreed a score by now, it just doesn't count.
+  if (m.stage === "friendly") return void (await recordResult(tx, cupId, id, { kind: "void" }, { userId: null, how: "no agreed score by the deadline" }));
   const { home, away } = await pair(tx, m);
   const [said, ready] = await Promise.all([
     tx.select({ id: scoreReports.id }).from(scoreReports).where(eq(scoreReports.matchId, id)),
@@ -88,4 +91,5 @@ export async function runMatchDays() {
   await warnPlayers();
   await settleLate();
   await tendFlag();
+  await tendFriendlies();
 }

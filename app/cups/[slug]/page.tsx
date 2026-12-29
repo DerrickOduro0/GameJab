@@ -38,6 +38,7 @@ export default async function CupPage({ params, searchParams }: Props) {
   const [view, live, me] = await Promise.all([getCup((await params).slug), listLive(), getMe()]);
   if (!view) notFound();
   if (view.cup.format.kind === "flag") redirect("/flag");
+  if (view.cup.format.kind === "friendly") redirect("/friendlies");
   const { cup, players, matches, rounds, days, tables, champion } = view;
   // Each matchday or knockout round, newest stage first. The one being played is open.
   const parts = [...Array.from({ length: rounds }, (_, r) => ["ko", r] as const), ...Array.from({ length: days }, (_, r) => ["table", r] as const)]

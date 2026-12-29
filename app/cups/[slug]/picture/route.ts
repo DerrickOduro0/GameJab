@@ -7,7 +7,7 @@ import { groupColour } from "@/lib/shape";
 export async function GET(req: Request, { params }: { params: Promise<{ slug: string }> }) {
   const url = new URL(req.url), of = url.searchParams.get("of") ?? "", host = url.host;
   const view = await getCup((await params).slug);
-  if (!view || view.cup.format.kind === "flag") return new Response("Not found", { status: 404 });
+  if (!view || view.cup.format.kind === "flag" || view.cup.format.kind === "friendly") return new Response("Not found", { status: 404 });
   if (of === "bracket" && view.rounds) return bracketPoster(view, host);
   if (of === "table" && view.tables.length) return tablePoster(view, host);
   const [, kind, digits] = /^(ko|table|group)(\d{1,3})$/.exec(of) ?? [];

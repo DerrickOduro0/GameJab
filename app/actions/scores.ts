@@ -42,6 +42,8 @@ export async function reportScore(matchId: number, _: FormState, data: FormData)
       if (problem) return fail(problem);
     }
     if (m.state === "done") return fail("The result is already in. Message the organiser if it's wrong.");
+    const friendly = m.stage === "friendly";
+    if (friendly && noShow) return fail("Friendlies have no no-shows. It just won't count if you don't play.");
     if (!m.dueAt && m.playAt && m.state !== "live" && m.playAt.getTime() > Date.now()) return fail("You can report the score once the match has kicked off.");
     const rival = people.find((p) => p.id !== mine.id)!;
 
@@ -49,7 +51,7 @@ export async function reportScore(matchId: number, _: FormState, data: FormData)
     const [theirs] = rival.userId ? await tx.select().from(scoreReports).where(and(eq(scoreReports.matchId, matchId), eq(scoreReports.userId, rival.userId))) : [];
     const agreed = theirs !== undefined && sameScore(said, theirs);
     const picture = shot ?? old?.shot ?? null;
-    if (!picture && !noShow && !agreed) return fail(theirs ? "Add a screenshot of the final score, so the organiser can see who's right." : "Add a screenshot of the final score first.");
+    if (!picture && !noShow && !agreed && !friendly) return fail(theirs ? "Add a screenshot of the final score, so the organiser can see who's right." : "Add a screenshot of the final score first.");
     const row = { ...said, shot: picture, createdAt: new Date() };
     await tx.insert(scoreReports).values({ matchId, userId: me.id, ...row }).onConflictDoUpdate({ target: [scoreReports.matchId, scoreReports.userId], set: row });
     const organisers = (await tx.select({ id: users.id }).from(users).where(inArray(users.role, ["organiser", "co_organiser"]))).map((u) => u.id);
@@ -58,6 +60,10 @@ export async function reportScore(matchId: number, _: FormState, data: FormData)
     if (agreed) {
       const saved = await recordResult(tx, m.cupId, matchId, { kind: "score", home: home!, away: away!, homePens: said.homePens, awayPens: said.awayPens }, { userId: me.id, how: "both players agreed" });
       return saved?.ok ? done("You both agree, so the result is saved.") : saved;
+    }
+    if (friendly && theirs) {
+      await notify(tx, [rival.userId], `${mine.name} says your friendly ended ${sayScore(said)}, not ${sayScore(theirs)}. Agree on one score, or it won't count.`, `/matches/${matchId}`);
+      return done("Your scores don't match. Agree on one in the match chat, or it won't count.");
     }
     if (theirs || noShow) {
       await notify(tx, organisers, `${mine.name} and ${rival.name} need you to decide their ${cup.name} result.`, desk);

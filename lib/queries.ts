@@ -8,8 +8,8 @@ import { defaultLook, type Look } from "./look";
 import { cups, entries, matches, posts, settings, users, videos, type Cup, type Match, type Settings } from "./db/schema";
 
 // Public reads. Nothing here selects a phone number.
-// The flag's matches sit in a cup of their own, which never shows in lists of cups.
-export const realCup = sql`${cups.format}->>'kind' <> 'flag'`;
+// The flag's matches and the friendlies each sit in a cup of their own, which never shows in lists of cups.
+export const realCup = sql`${cups.format}->>'kind' not in ('flag', 'friendly')`;
 // `username` is set when the player has a GameJab account.
 export type Player = { id: number; name: string; username: string | null; look: Look | null };
 
@@ -23,6 +23,7 @@ export type CupView = { cup: Cup; players: Player[]; matches: MatchView[]; round
 
 export function matchLabel(f: Format, m: Pick<Match, "stage" | "round" | "grp">, rounds: number, playOff: boolean) {
   if (m.stage === "flag") return "Flag match";
+  if (m.stage === "friendly") return "Friendly";
   if (m.stage === "table") return `${f.kind === "groups" || f.kind === "groups_knockout" ? `${groupName(m.grp)}, matchday` : "Matchday"} ${m.round + 1}`;
   return playOff && m.round === 0 ? "Play-off" : roundName(m.round, rounds);
 }
@@ -34,12 +35,12 @@ export const getSettings = cache(async (): Promise<Settings> => {
   return row ?? { id: 1, youtubeUrl: "", tiktokUrl: "", whatsappUrl: "", blockedWords: "" };
 });
 
-export async function viewCup(cup: Cup): Promise<CupView> {
+export async function viewCup(cup: Cup, only?: number): Promise<CupView> {
   const db = await getDb();
   const [people, rows] = await Promise.all([
     db.select({ id: entries.id, name: entries.name, username: users.username, look: users.look, grp: entries.grp, outAt: entries.outAt }).from(entries).leftJoin(users, eq(users.id, entries.userId))
-      .where(and(eq(entries.cupId, cup.id), eq(entries.status, "approved"))).orderBy(asc(entries.createdAt), asc(entries.id)),
-    db.select().from(matches).where(eq(matches.cupId, cup.id)).orderBy(desc(matches.stage), asc(matches.round), asc(matches.slot)),
+      .where(and(eq(entries.cupId, cup.id), eq(entries.status, "approved"), only ? sql`exists (select 1 from ${matches} m where m.id = ${only} and ${entries.id} in (m.home_id, m.away_id))` : undefined)).orderBy(asc(entries.createdAt), asc(entries.id)),
+    db.select().from(matches).where(and(eq(matches.cupId, cup.id), only ? eq(matches.id, only) : undefined)).orderBy(desc(matches.stage), asc(matches.round), asc(matches.slot)),
   ]);
   const players = people.map(({ id, name, username, look }) => ({ id, name, username, look: lookFor(username, look) }));
   const byId = new Map(players.map((p) => [p.id, p]));
@@ -135,7 +136,7 @@ export const getMatch = cache(async (id: number) => {
   const db = await getDb();
   const [row] = await db.select({ cup: cups }).from(matches).innerJoin(cups, eq(cups.id, matches.cupId)).where(eq(matches.id, id));
   if (!row) return null;
-  const view = await viewCup(row.cup);
+  const view = await viewCup(row.cup, row.cup.format.kind === "flag" || row.cup.format.kind === "friendly" ? id : undefined); // those two only grow, so just this match
   const match = view.matches.find((m) => m.id === id);
   return match ? { view, match } : null;
 });

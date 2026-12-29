@@ -51,6 +51,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
     listLog(id)]);
   if (!owner) for (const e of people) e.phone = ""; // only the organiser sees phone numbers
   if (cup.format.kind === "flag") redirect("/organiser/flag");
+  if (cup.format.kind === "friendly") redirect("/organiser");
   const drawn = cup.status === "live" || cup.status === "finished";
   const by = (s: Entry["status"]) => people.filter((e) => e.status === s);
   const [pending, approved, declined] = [by("pending"), by("approved"), by("declined")];

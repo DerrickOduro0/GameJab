@@ -43,8 +43,17 @@ export async function recordResult(tx: Tx, cupId: number, matchId: number, resul
   const all = await cupMatches(tx, cupId);
   const match = all.find((m) => m.id === matchId);
   if (!match || match.homeId === null || match.awayId === null || (match.stage === "ko" && isBye(match))) return fail("Both players must be known first.");
+  if (match.stage === "friendly") return friendlyResult(tx, match, result, by);
   if (match.stage === "flag") return flagResult(tx, cup, match, result, by);
   return match.stage === "table" ? tableResult(tx, cup, all, match, result, by) : knockoutResult(tx, cup, all.filter((m) => m.stage === "ko"), match, result, by);
+}
+
+async function friendlyResult(tx: Tx, match: Match, result: AnyResult | null, by: By): Promise<FormState> {
+  if (!result || match.state === "done") return fail("A friendly's result can't be changed once it's in.");
+  await tx.update(matches).set(tableScore(match, result)).where(eq(matches.id, match.id));
+  await writeLog(tx, match, result, by);
+  await tellPlayers(tx, match, (rival) => (result.kind === "void" ? `Your friendly against ${rival} wasn't settled in time, so it doesn't count.` : `The result of your friendly against ${rival} is in.`));
+  return done("Result saved.");
 }
 
 async function flagResult(tx: Tx, cup: Cup, match: Match, result: AnyResult | null, by: By): Promise<FormState> {

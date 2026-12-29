@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
 import { cache } from "react";
 import { runsCups, type Me } from "./auth";
 import { openReports } from "./community";
@@ -16,7 +16,7 @@ const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : m
 export const deskJobs = cache(async (me: Me): Promise<Job[]> => {
   const db = await getDb(), jobs: Job[] = [];
   if (runsCups(me)) {
-    const list = await db.select().from(cups).where(inArray(cups.status, ["open", "closed", "live"]));
+    const list = await db.select().from(cups).where(and(inArray(cups.status, ["open", "closed", "live"]), sql`${cups.format}->>'kind' <> 'friendly'`));
     const ids = list.map((c) => c.id);
     const [games, said, people] = ids.length ? await Promise.all([
       db.select({ id: matches.id, cupId: matches.cupId, stage: matches.stage, state: matches.state, chasedAt: matches.chasedAt, homeId: matches.homeId, awayId: matches.awayId }).from(matches).where(inArray(matches.cupId, ids)),

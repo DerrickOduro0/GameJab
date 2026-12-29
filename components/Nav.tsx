@@ -19,7 +19,7 @@ export default function Nav({ username, desk, live }: { username: string | null;
   return (
     <nav className="nav" aria-label="Main">
       {links.map(([href, label]) => (
-        <Link key={href} href={href} aria-current={here(href)} className={[href === desk || href === "/leaderboard" ? "wide" : "", href === "/watch" && live ? "onair-now" : "", href === you && username ? "narrow-only" : "", href === "/cups" && (path === "/leaderboard" || path === "/flag" || path.startsWith("/matches/")) || (href === you && (path.startsWith("/settings") || path === "/notifications")) ? "near" : ""].join(" ").trim() || undefined}>
+        <Link key={href} href={href} aria-current={here(href)} className={[href === desk || href === "/leaderboard" ? "wide" : "", href === "/watch" && live ? "onair-now" : "", href === you && username ? "narrow-only" : "", href === "/cups" && (path === "/leaderboard" || path === "/flag" || path === "/friendlies" || path.startsWith("/matches/")) || (href === you && (path.startsWith("/settings") || path === "/notifications")) ? "near" : ""].join(" ").trim() || undefined}>
           <svg viewBox="0 0 24 24" aria-hidden><path d={icons[href] ?? icons["/me"]} fillRule="evenodd" /></svg>{label}{href === "/watch" && live && <i><span className="sr">, live now</span></i>}
         </Link>
       ))}

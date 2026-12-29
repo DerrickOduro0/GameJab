@@ -89,7 +89,7 @@ export const entries = pgTable("entries", {
 export const matches = pgTable("matches", {
   id: serial("id").primaryKey(),
   cupId: integer("cup_id").notNull().references(() => cups.id, { onDelete: "cascade" }),
-  stage: text("stage").$type<"table" | "ko" | "flag">().notNull().default("ko"), // league and group matches, or the knockout
+  stage: text("stage").$type<"table" | "ko" | "flag" | "friendly">().notNull().default("ko"), // league and group matches, or the knockout
   grp: integer("grp").notNull().default(0),
   round: integer("round").notNull(), // 0 is the first round
   slot: integer("slot").notNull(), // position in the round, from the top
@@ -160,6 +160,17 @@ export const flagBouts = pgTable("flag_bouts", {
   startedAt: when("started_at").notNull().defaultNow(),
   endedAt: when("ended_at"),
 }, (t) => [uniqueIndex("flag_one_bout").on(sql`(true)`).where(sql`${t.endedAt} is null`)]);
+
+// One player asking another for a friendly. Accepting makes a match under the hidden friendlies cup.
+export const challenges = pgTable("challenges", {
+  id: serial("id").primaryKey(),
+  fromId: integer("from_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  toId: integer("to_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  answer: text("answer").$type<"yes" | "no" | "cancelled" | "late">(), // empty while it's waiting
+  matchId: integer("match_id").references(() => matches.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+  endedAt: when("ended_at"),
+}, (t) => [index("challenges_to").on(t.toId), index("challenges_from").on(t.fromId), index("challenges_match").on(t.matchId)]);
 
 // The latest messages from a YouTube live chat, shared by everyone watching. Cleared after a day.
 export type ChatLine = { id: string; name: string; text: string; tag?: string };

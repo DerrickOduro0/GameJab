@@ -3,6 +3,7 @@ import { and, eq, inArray, ne, or } from "drizzle-orm";
 import { deskFor, type Me } from "./auth";
 import { getDb } from "./db";
 import { cups, entries, matches, plans, scoreReports } from "./db/schema";
+import { waitingFor } from "./friendly";
 import { deskJobs } from "./jobs";
 import { lastDay } from "./days";
 import { formatDay, formatWhen } from "./format";
@@ -37,16 +38,17 @@ export async function nextSteps(me: Me): Promise<Step[]> {
       const by = m.dueAt && `Play by the end of ${formatDay(lastDay(m.dueAt))}.`;
       const early = m.state !== "live" && m.playAt !== null && m.playAt > new Date();
       if (theirs && !said) steps.push({  urgent: true, title: `Check the score against ${rival}`, text: `${rival} reported ${sayScore(theirs)}. Is that right?`, href, label: "Check it" });
-      else if (said && theirs && !sameScore(said, theirs)) steps.push({  title: `You and ${rival} don't agree`, text: "The organiser will decide the result.", href, label: "See the match" });
+      else if (said && theirs && !sameScore(said, theirs)) steps.push({  title: `You and ${rival} don't agree`, text: m.stage === "friendly" ? "Agree on one score in the match chat, or it won't count." : "The organiser will decide the result.", href, label: "See the match" });
       else if (said) steps.push({  title: `Waiting for ${rival}`, text: `You reported ${sayScore(said)}. It counts once they agree.`, href, label: "See the match" });
       else if (over) steps.push({ title: `Your match against ${rival} is late`, text: "If you played, report the score. If not, it will be settled soon.", href, label: "See the match" });
       else if (plan?.offerAt && plan.offerAt > new Date()) steps.push({ urgent: true, title: `${rival} suggests a time`, text: `${formatWhen(plan.offerAt)}. Does that work?`, href, label: "Answer" });
       else if (plan?.readyAt) steps.push({ urgent: true, title: `${rival} is ready to play`, text: by || "Find them in eFootball by username.", href, label: "Open the match" });
       else if (early) steps.push({  title: `Your next match: ${rival}`, text: formatWhen(m.playAt!), href, label: "Match page" });
-      else if (by) steps.push({ urgent: m.dueAt!.getTime() - Date.now() < 86_400_000, title: m.stage === "flag" ? `Play ${rival} for the flag` : `Play ${rival}`, text: by, href, label: "Plan it" });
+      else if (by) steps.push({ urgent: m.dueAt!.getTime() - Date.now() < 86_400_000, title: m.stage === "flag" ? `Play ${rival} for the flag` : m.stage === "friendly" ? `Your friendly against ${rival}` : `Play ${rival}`, text: by, href, label: "Plan it" });
       else steps.push({  urgent: true, title: `Play ${rival}`, text: "Find them in eFootball by username. Then report the score.", href, label: "Report the score" });
     }
   }
+  for (const c of await waitingFor(me.id)) steps.push({ urgent: true, title: `${c.username} challenges you`, text: "To a friendly. Up for it?", href: "/friendlies", label: "Answer" });
   if (deskFor(me)) for (const j of await deskJobs(me)) steps.push({ urgent: true, title: j.title, text: j.text, href: j.href, label: j.label });
 
   // Anything urgent, or else the next match. The rest of the site already shows everything else.
