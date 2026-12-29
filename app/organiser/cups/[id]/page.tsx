@@ -92,7 +92,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
   const late = isOverdue(cup);
   return (
     <Organiser title={cup.name} actions={<span className={`status ${cup.status}`}>{STATUS[cup.status]}</span>}>
-      {late && <div className="card warn"><h3>The start time has passed</h3><p>{approved.length > 1 ? "Make the draw to start now, or choose a new date under Details." : "You need at least 2 confirmed players. Choose a new date and share the link."} Players see “New start time coming soon” until then.</p><a className="btn small" href="#details">Choose a new date</a></div>}
+      {late && <div className="card warn"><h3>The start time has passed</h3><p>{approved.length > 1 ? "Make the draw to start now, or choose a new date under Details." : "You need at least 2 confirmed players. Choose a new date and share the link."} Players see “New date coming soon” until then.</p><a className="btn small" href="#details">Choose a new date</a></div>}
       <div className="card next"><p>{next}</p><div className="acts">
         {(cup.status === "draft" || cup.status === "closed") && <ActionButton className="btn" action={setSignups.bind(null, id, true)}>Open sign-ups</ActionButton>}
         {cup.status === "open" && <ActionButton className="btn line" action={setSignups.bind(null, id, false)}>Close sign-ups</ActionButton>}

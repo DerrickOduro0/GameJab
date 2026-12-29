@@ -11,10 +11,10 @@ import { isOverdue } from "@/lib/status";
 import { cups, entries, matches, scoreReports, users } from "@/lib/db/schema";
 
 const TILES = [
-  ["New cup", "Set the size, date, prize and rules", "/organiser/cups/new", "coral"],
-  ["New post", "Share news, then pin it to the top", "/community/new", "sky"],
-  ["Add a highlight", "A YouTube or TikTok link", "/organiser/videos", "gold"],
-  ["People", "Your team, suspensions, password links", "/organiser/people", "mint"],
+  ["New cup", "Set the size, date, prize and rules", "/organiser/cups/new"],
+  ["New post", "Share news, then pin it to the top", "/community/new"],
+  ["Add a highlight", "A YouTube or TikTok link", "/organiser/videos"],
+  ["People", "Your team, suspensions, password links", "/organiser/people"],
 ] as const;
 
 export default async function Page() {
@@ -34,7 +34,7 @@ export default async function Page() {
   const hasSample = list.some((c) => c.sample);
   return (
     <Organiser title="Dashboard">
-      <ul className="tiles">{TILES.map(([title, text, href, tone]) => <li key={title} className={tone}><Link href={href}><h3>{title}</h3><p>{text}</p></Link></li>)}</ul>
+      <ul className="tiles">{TILES.map(([title, text, href]) => <li key={title}><Link href={href}><h3>{title}</h3><p>{text}</p></Link></li>)}</ul>
       <h2>Cups</h2>
       {list.length ? <ul className="cups">{list.map((cup) => {
         const wait = pending.get(cup.id), calls = disputed.get(cup.id);

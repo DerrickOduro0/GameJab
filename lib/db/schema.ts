@@ -95,6 +95,17 @@ export const matches = pgTable("matches", {
   remindedAt: when("reminded_at"), // when players were told it starts soon
 }, (t) => [uniqueIndex("matches_place").on(t.cupId, t.round, t.slot), index("matches_state").on(t.state)]);
 
+// Someone's own live stream. It drops off the site by itself, in case they forget to end it.
+export const streams = pgTable("streams", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  matchId: integer("match_id").references(() => matches.id, { onDelete: "set null" }),
+  title: text("title").notNull(),
+  url: text("url").notNull(),
+  endsAt: when("ends_at").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("streams_live").on(t.endsAt), index("streams_user").on(t.userId)]);
+
 export const videos = pgTable("videos", {
   id: serial("id").primaryKey(),
   url: text("url").notNull(),

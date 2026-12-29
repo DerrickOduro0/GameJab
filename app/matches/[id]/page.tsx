@@ -10,6 +10,8 @@ import Thread from "@/components/Thread";
 import { Player } from "@/components/Video";
 import { roundName } from "@/lib/cup";
 import { formatWhen } from "@/lib/format";
+import { listLive } from "@/lib/streams";
+import { youtubeId } from "@/lib/video";
 import { getMatch, type MatchView } from "@/lib/queries";
 
 type Props = { params: Promise<{ id: string }> };
@@ -33,17 +35,18 @@ export default async function Page(props: Props) {
   const found = await load(props);
   if (!found) notFound();
   const { match: m, view } = found;
-  const stream = m.streamUrl || (m.state === "live" ? view.cup.streamUrl : "");
+  const own = m.state === "done" ? undefined : (await listLive()).find((x) => x.matchId === m.id && x.streamId !== null); // a player streaming it
+  const stream = m.streamUrl || (m.state === "live" ? view.cup.streamUrl : "") || (own && youtubeId(own.url) ? own.url : "");
   const winner = m.winnerId === m.homeId ? m.home : m.winnerId ? m.away : null;
   return (
     <>
       {m.state !== "done" && <LiveRefresh seconds={m.state === "live" ? 15 : 60} />}
-      <section className="band night"><div className="in slim">
+      <section className="cuphead turf"><div className="in slim">
         <p className="meta"><Link href={`/cups/${view.cup.slug}`}>{view.cup.name}</Link><span>{roundName(m.round, view.rounds)}</span></p>
         <h1 className="tie"><Side m={m} side="home" /><b>{m.homeScore !== null ? `${m.homeScore}–${m.awayScore}` : "v"}</b><Side m={m} side="away" /></h1>
         <p className="center">{m.state === "live" ? <b className="status live">Live</b> : m.state === "done" ? `${winner?.name} went through${m.walkover ? " by no-show" : m.homePens !== null ? `, ${m.homePens}–${m.awayPens} on penalties` : ""}.` : m.playAt ? formatWhen(m.playAt) : "Kick-off time to be set"}</p>
         {stream && <div className="frame"><Player url={stream} title="Match stream" live={m.state !== "done"} /></div>}
-        <div className="acts">{stream && <a className="btn small line" href={stream} target="_blank" rel="noopener">Open on YouTube</a>}<Share title={`${name(m, "home")} v ${name(m, "away")}`} /></div>
+        <div className="acts">{stream && <a className="btn small line" href={stream} target="_blank" rel="noopener">Open on YouTube</a>}{own && !youtubeId(own.url) && <a className="btn small" href={own.url} target="_blank" rel="noopener">Watch {own.by} live on TikTok</a>}<Share title={`${name(m, "home")} v ${name(m, "away")}`} /></div>
       </div></section>
       <section className="band"><div className="in slim"><ScorePanel m={m} /><Thread target={{ kind: "match", id: m.id }} path={`/matches/${m.id}`} /></div></section>
     </>

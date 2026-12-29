@@ -22,6 +22,10 @@ On your own computer, an admin account is made for you the first time a page loa
 
 On serverless hosts such as Vercel, use your database's pooled connection string. The site must be on HTTPS for sign-in and for installing on phones. If you host it yourself, put it behind a proxy that sets `X-Real-IP` to the visitor's address, because the attempt limits rely on it.
 
+## Streams
+
+Anyone signed in can press **Go live** on Watch and add a YouTube live link, which plays on the site, or a TikTok live link, which opens TikTok. A stream shows until its owner ends it, or for four hours. Staff can take one down. For an official broadcast, add a YouTube link to the cup or match in the dashboard and mark the match as live.
+
 ## Run a cup
 
 New cup, open sign-ups, confirm players, make the draw, enter results. Winners move forward on their own. Changing an earlier result clears the later matches it affects.

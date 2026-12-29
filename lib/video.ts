@@ -4,6 +4,9 @@ export const youtubeId = (url: string) =>
 export const tiktokId = (url: string) =>
   url.match(/^https?:\/\/(?:www\.)?tiktok\.com\/@[\w.]+\/video\/(\d+)/)?.[1] ?? null;
 
+// TikTok lives can be linked to, but TikTok doesn't let other sites show them.
+export const isTiktokLive = (url: string) => /^https?:\/\/(?:www\.)?tiktok\.com\/@[\w.]+\/live\/?(?:\?.*)?$/.test(url);
+
 export function embedUrl(url: string, autoplay = false): string | null {
   const yt = youtubeId(url);
   if (yt) return `https://www.youtube-nocookie.com/embed/${yt}?rel=0&playsinline=1&enablejsapi=1${autoplay ? "&autoplay=1" : ""}`;

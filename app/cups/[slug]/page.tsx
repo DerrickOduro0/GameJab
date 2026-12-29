@@ -6,12 +6,12 @@ import { MatchRow } from "@/components/Match";
 import Register from "@/components/Register";
 import Thread from "@/components/Thread";
 import Link from "next/link";
-import { hasStream, Stream } from "@/components/Watch";
-import { CupArt } from "@/components/Bits";
+import OnAir from "@/components/OnAir";
+import { listLive } from "@/lib/streams";
 import { Crest } from "@/components/Crest";
 import { isBye, roundName } from "@/lib/cup";
 import { formatWhen } from "@/lib/format";
-import { getCup, getSettings } from "@/lib/queries";
+import { getCup } from "@/lib/queries";
 import { isOverdue, STATUS } from "@/lib/status";
 
 type Props = { params: Promise<{ slug: string }> };
@@ -23,29 +23,30 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 export default async function CupPage({ params }: Props) {
-  const [view, settings] = await Promise.all([getCup((await params).slug), getSettings()]);
+  const [view, live] = await Promise.all([getCup((await params).slug), listLive()]);
   if (!view) notFound();
   const { cup, players, matches, rounds, champion } = view;
   const open = cup.status === "open";
+  const showing = live.find((x) => matches.some((m) => m.id === x.matchId));
   return (
     <>
       <LiveRefresh seconds={cup.status === "live" ? 15 : 60} />
-      <section className="cuphead"><CupArt name={cup.name} done={cup.status === "finished"} /><div className="in">
+      <section className="cuphead turf"><div className="in">
         <span className={`status ${cup.status}`}>{STATUS[cup.status]}</span>
         <h1>{cup.name}</h1>
         {cup.about && <p>{cup.about}</p>}
         <dl className="facts">
           <div><dt>Players</dt><dd>{players.length} of {cup.capacity}</dd></div>
-          {cup.startsAt && <div><dt>First round</dt><dd>{isOverdue(cup) ? "New time coming soon" : formatWhen(cup.startsAt)}</dd></div>}
+          {cup.startsAt && <div><dt>First round</dt><dd>{isOverdue(cup) ? "New date coming soon" : formatWhen(cup.startsAt)}</dd></div>}
           {cup.prize && <div><dt>Prize</dt><dd>{cup.prize}</dd></div>}
           {champion && cup.status === "finished" && <div><dt>Champion</dt><dd>{champion.name}</dd></div>}
         </dl>
         <div className="acts">{open && <a className="btn" href="#enter">Enter this cup</a>}<Share title={cup.name} />{cup.sample && <span className="tag">Sample data</span>}</div>
       </div></section>
       {matches.length > 0 && <section className="band"><div className="in"><h2>Bracket</h2><CupBracket view={view} /></div></section>}
-      <section className={matches.length ? "band alt" : "band"}><div className="in hub">
+      <section className="band"><div className="in hub">
         <div className="lane">
-          {cup.status === "live" && hasStream(view) && <Stream view={view} tiktok={settings.tiktokUrl} />}
+          {showing && <OnAir live={showing} />}
           {matches.length > 0 && <div className="card"><h2>Fixtures and results</h2>{Array.from({ length: rounds }, (_, r) => <div key={r}><h3>{roundName(r, rounds)}</h3><ul className="rows">{matches.filter((m) => m.round === r && !isBye(m)).map((m) => <MatchRow key={m.id} m={m} />)}</ul></div>)}</div>}
           <Thread target={{ kind: "cup", id: cup.id }} path={`/cups/${cup.slug}`} />
         </div>

@@ -43,6 +43,13 @@
       "when": 1798554700000,
       "tag": "0005_cup_warning",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798555496734,
+      "tag": "0006_streams",
+      "breakpoints": true
     }
   ]
 }

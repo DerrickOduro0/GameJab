@@ -1,4 +1,5 @@
 import { eq, inArray } from "drizzle-orm";
+import Link from "next/link";
 import { reportScore } from "@/app/actions/scores";
 import { getMe } from "@/lib/auth";
 import { getDb } from "@/lib/db";
@@ -21,7 +22,7 @@ export default async function ScorePanel({ m }: { m: MatchView }) {
   const mine = reports.find((r) => r.userId === me.id);
   const theirs = reports.find((r) => r.userId !== me.id);
   const rival = people.find((p) => p.userId === me.id)!.id === m.homeId ? name(m, "away") : name(m, "home");
-  if (m.playAt && m.state !== "live" && m.playAt.getTime() > Date.now()) return <div className="card"><h3>Your match</h3><p>Come back here after kick-off to report the score.</p></div>;
+  if (m.playAt && m.state !== "live" && m.playAt.getTime() > Date.now()) return <div className="card"><h3>Your match</h3><p>Come back here after kick-off to report the score. Streaming it? <Link href={`/watch/live?match=${m.id}`}>Add your stream</Link></p></div>;
 
   const action = reportScore.bind(null, m.id);
   const box = (field: string, label: string, value: number | null | undefined, required = false) =>
@@ -34,7 +35,7 @@ export default async function ScorePanel({ m }: { m: MatchView }) {
         <ActionForm action={action} submit="Yes, that's the score"><input type="hidden" name="home" value={theirs.home!} /><input type="hidden" name="away" value={theirs.away!} /><input type="hidden" name="homePens" value={theirs.homePens ?? ""} /><input type="hidden" name="awayPens" value={theirs.awayPens ?? ""} /></ActionForm>
       </>}
       {mine && <p>{!theirs ? `Waiting for ${rival} to agree.` : sameScore(mine, theirs) ? "" : `${rival} says ${sayScore(theirs)}. The organiser will decide.`}</p>}
-      {!mine && !theirs && <p>It counts once {rival} agrees.</p>}
+      {!mine && !theirs && <p>It counts once {rival} agrees. Streaming it? <Link href={`/watch/live?match=${m.id}`}>Add your stream</Link></p>}
       <details open={!mine && !theirs}><summary>{mine ? "Change what I reported" : theirs ? "That's not right" : "Enter the score"}</summary>
         <ActionForm key={JSON.stringify(mine ?? null)} action={action} submit="Send the score" className="grid2">
           {box("home", `${name(m, "home")} goals`, mine?.home, true)}{box("away", `${name(m, "away")} goals`, mine?.away, true)}

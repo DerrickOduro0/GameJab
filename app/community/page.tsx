@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import CommunityTabs from "@/components/CommunityTabs";
 import { TopicIcon } from "@/components/Bits";
 import PostCard from "@/components/PostCard";
 import { listPosts, type Sort } from "@/lib/community";
@@ -25,7 +24,6 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   return (
     <section className="band page"><div className="in">
       <div className="ends"><h1>Community</h1><Link className="btn" href={`/community/new${topic ? `?topic=${topic}` : ""}`}>New post</Link></div>
-      <CommunityTabs on="posts" />
       <div className="feed">
         <div>
           <nav className="chips" aria-label="Topics"><Link href={href({ topic: undefined })} aria-current={!topic || undefined}>All</Link>{Object.entries(TOPICS).map(([k, v]) => <Link key={k} href={href({ topic: k })} aria-current={topic === k || undefined} className={`t-${k}`}><TopicIcon topic={k as Topic} />{v}</Link>)}</nav>
