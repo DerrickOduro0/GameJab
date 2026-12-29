@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { Topic } from "@/lib/forms";
-import type { Look } from "@/lib/look";
+import { hash, type Look } from "@/lib/look";
 import { Avatar } from "./Avatar";
 
 export function Trophy({ size = 40, tone = "gold" }: { size?: number; tone?: "gold" | "silver" | "bronze" }) {
@@ -10,6 +10,22 @@ export function Trophy({ size = 40, tone = "gold" }: { size?: number; tone?: "go
       <path d="M12 9H5c0 9 4 14 10 15M36 9h7c0 9-4 14-10 15" fill="none" stroke={dark} strokeWidth="3.4" strokeLinecap="round" />
       <path d="M11 5h26c0 15-4 24-13 26C15 29 11 20 11 5z" fill={light} /><path d="M24 5h13c0 15-4 24-13 26z" fill={dark} opacity=".55" />
       <path d="M21.500 30h5v6h-5z" fill={dark} /><path d="M15 36h18l2 7H13z" fill={light} /><path d="M24 36h9l2 7H24z" fill={dark} opacity=".55" />
+    </svg>
+  );
+}
+
+const ART = [["#ff5d47", "#a51f45"], ["#3f7bff", "#3a2a9c"], ["#ffab2e", "#d1432f"], ["#e0489a", "#6a2293"], ["#12a5b8", "#1c4b8f"]];
+export function CupArt({ name, done }: { name: string; done?: boolean }) {
+  const n = hash(name);
+  const [a, b] = ART[n % ART.length];
+  const id = `art${n}`;
+  return (
+    <svg className="art" viewBox="0 0 400 150" preserveAspectRatio="xMidYMid slice" aria-hidden>
+      <linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop stopColor={a} /><stop offset="1" stopColor={b} /></linearGradient>
+      <path d="M0 0h400v150H0z" fill={`url(#${id})`} />
+      <g fill="none" stroke="#fff" strokeOpacity=".22" strokeWidth="3"><circle cx={60 + (n % 90)} cy="75" r="52" /><path d={`M${60 + (n % 90)} -5v160M400 28h-76v94h76M400 52h-34v46h34`} /></g>
+      <g fill="#fff" opacity=".1">{[0, 1, 2, 3].map((i) => <path key={i} d={`M${i * 120 - 40} 150l70-150h52l-70 150z`} />)}</g>
+      <g transform="translate(232 18) scale(2.4)"><ellipse cx="24" cy="45" rx="19" ry="3" fill="#000" opacity=".25" /><path d="M12 9H5c0 9 4 14 10 15M36 9h7c0 9-4 14-10 15" fill="none" stroke={done ? "#d99512" : "#fff"} strokeWidth="3.4" strokeLinecap="round" /><path d="M11 5h26c0 15-4 24-13 26C15 29 11 20 11 5zM21.500 30h5v6h-5zM15 36h18l2 7H13z" fill={done ? "#ffd666" : "#fff"} /><path d="M24 5h13c0 15-4 24-13 26zM24 36h9l2 7H24z" fill="#000" opacity=".14" /></g>
     </svg>
   );
 }

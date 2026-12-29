@@ -6,6 +6,7 @@ import { MatchRow } from "@/components/Match";
 import Register from "@/components/Register";
 import Thread from "@/components/Thread";
 import Link from "next/link";
+import { CupArt } from "@/components/Bits";
 import OnAir from "@/components/OnAir";
 import { listLive } from "@/lib/streams";
 import { Crest } from "@/components/Crest";
@@ -31,7 +32,7 @@ export default async function CupPage({ params }: Props) {
   return (
     <>
       <LiveRefresh seconds={cup.status === "live" ? 15 : 60} />
-      <section className="cuphead turf"><div className="in">
+      <section className="cuphead"><CupArt name={cup.name} done={cup.status === "finished"} /><div className="in">
         <span className={`status ${cup.status}`}>{STATUS[cup.status]}</span>
         <h1>{cup.name}</h1>
         {cup.about && <p>{cup.about}</p>}

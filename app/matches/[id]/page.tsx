@@ -41,7 +41,7 @@ export default async function Page(props: Props) {
   return (
     <>
       {m.state !== "done" && <LiveRefresh seconds={m.state === "live" ? 15 : 60} />}
-      <section className="cuphead turf"><div className="in slim">
+      <section className="cuphead plain"><div className="in slim">
         <p className="meta"><Link href={`/cups/${view.cup.slug}`}>{view.cup.name}</Link><span>{roundName(m.round, view.rounds)}</span></p>
         <h1 className="tie"><Side m={m} side="home" /><b>{m.homeScore !== null ? `${m.homeScore}–${m.awayScore}` : "v"}</b><Side m={m} side="away" /></h1>
         <p className="center">{m.state === "live" ? <b className="status live">Live</b> : m.state === "done" ? `${winner?.name} went through${m.walkover ? " by no-show" : m.homePens !== null ? `, ${m.homePens}–${m.awayPens} on penalties` : ""}.` : m.playAt ? formatWhen(m.playAt) : "Kick-off time to be set"}</p>

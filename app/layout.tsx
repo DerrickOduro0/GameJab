@@ -11,6 +11,7 @@ import { after } from "next/server";
 import { listLive } from "@/lib/streams";
 import { getSettings } from "@/lib/queries";
 import { SITE_URL } from "@/lib/site";
+import "@fontsource/barlow-condensed/latin-700.css";
 import "@fontsource-variable/archivo/wdth.css";
 import "./globals.css";
 
@@ -33,7 +34,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en" data-scroll-behavior="smooth">
       <body>
         <a className="skip" href="#main">Skip to content</a>
-        <header className="top"><div className="in"><Link className="brand" href="/"><svg viewBox="0 0 24 24" aria-hidden><path d="M12 2v20" /><circle cx="12" cy="12" r="6" /><circle className="dot" cx="12" cy="12" r="2.2" /></svg>GameJab</Link><Nav username={me?.username ?? null} desk={desk} live={live.length > 0} />{desk && <Link className="btn small desklink" href={desk}>Dashboard</Link>}{me && <Link className="bell" href="/notifications" aria-label={`Notifications, ${unread} unread`}><svg viewBox="0 0 24 24" aria-hidden><path d="M12 3a6 6 0 0 0-6 6v5l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM9 19a3 3 0 0 0 6 0z" /></svg>{unread > 0 && <b className="badge">{unread > 99 ? "99+" : unread}</b>}</Link>}</div></header>
+        <header className="top"><div className="in"><Link className="brand" href="/">GameJab</Link><Nav username={me?.username ?? null} desk={desk} live={live.length > 0} />{desk && <Link className="btn small desklink" href={desk}>Dashboard</Link>}{me && <Link className="bell" href="/notifications" aria-label={`Notifications, ${unread} unread`}><svg viewBox="0 0 24 24" aria-hidden><path d="M12 3a6 6 0 0 0-6 6v5l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM9 19a3 3 0 0 0 6 0z" /></svg>{unread > 0 && <b className="badge">{unread > 99 ? "99+" : unread}</b>}</Link>}</div></header>
         {me && <AlertSync username={me.username} />}
         <main id="main">{children}</main>
         <footer className="foot"><div className="in">

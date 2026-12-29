@@ -2,14 +2,15 @@ import Link from "next/link";
 import { formatDay } from "@/lib/format";
 import type { Cup } from "@/lib/db/schema";
 import { isOverdue, STATUS } from "@/lib/status";
+import { CupArt } from "./Bits";
 
-// One line in a list of cups.
 export default function CupCard({ cup, players, champion, href, note }: { cup: Cup; players: number; champion?: string | null; href: string; note?: string }) {
   return (
-    <li><Link href={href}>
-      <span className={`status ${cup.status}`}>{STATUS[cup.status]}</span>
-      <div><h3>{cup.name}{cup.sample && " (sample)"}</h3><p>{note ?? (champion ? `Won by ${champion}` : cup.status === "live" ? "Being played now" : isOverdue(cup) ? "New date coming soon" : cup.startsAt ? `Starts ${formatDay(cup.startsAt)}` : "Date to be set")}{!note && cup.prize && `. Prize: ${cup.prize}`}</p></div>
-      <p className="count"><b>{players}/{cup.capacity}</b> players</p>
+    <li className="cupcard"><Link href={href}>
+      <div className="cover"><CupArt name={cup.name} done={cup.status === "finished"} /><span className={`status ${cup.status}`}>{STATUS[cup.status]}</span></div>
+      <h3>{cup.name}</h3>
+      <p>{note ?? (champion ? `Won by ${champion}` : cup.status === "live" ? "Being played now" : isOverdue(cup) ? "New date coming soon" : cup.startsAt ? `Starts ${formatDay(cup.startsAt)}` : "Date to be set")}{cup.sample && " (sample)"}</p>
+      <div className="fill" role="img" aria-label={`${players} of ${cup.capacity} players`}><i style={{ width: `${Math.min(100, (players / cup.capacity) * 100)}%` }} /></div><small>{players} of {cup.capacity} players</small>
     </Link></li>
   );
 }
