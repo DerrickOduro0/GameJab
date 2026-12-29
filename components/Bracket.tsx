@@ -1,9 +1,9 @@
 "use client";
 import { useEffect, useRef, type ReactNode } from "react";
 
-type Column = { name: string; active: boolean; boxes: ReactNode[] };
+type Column = { name: string; active: boolean; boxes: ReactNode[]; gold: boolean[] };
 
-export default function Bracket({ columns }: { columns: Column[] }) {
+export default function Bracket({ columns, prize }: { columns: Column[]; prize: ReactNode }) {
   const scroller = useRef<HTMLDivElement>(null);
   const active = Math.max(0, columns.findIndex((c) => c.active));
   // Open on the round being played, with the one before it still in view.
@@ -14,9 +14,10 @@ export default function Bracket({ columns }: { columns: Column[] }) {
         {columns.map((c) => (
           <section key={c.name} aria-label={c.name}>
             <h3>{c.name}</h3>
-            <div>{c.boxes.map((b, i) => <div className="slot" key={i}>{b}</div>)}</div>
+            <div>{c.boxes.map((b, i) => <div className={c.gold[i] ? "slot gold" : "slot"} key={i}>{b}</div>)}</div>
           </section>
         ))}
+        <section className="prize" aria-label="Winner"><h3>Winner</h3><div>{prize}</div></section>
       </div>
     </div>
   );

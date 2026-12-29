@@ -1,4 +1,4 @@
-import { toLocalInput, TIME_ZONE } from "@/lib/format";
+import { toLocalInput } from "@/lib/format";
 import type { Cup } from "@/lib/db/schema";
 import { SIZES, type FormState } from "@/lib/forms";
 import { explain, KNOCKOUT, type Format } from "@/lib/league";

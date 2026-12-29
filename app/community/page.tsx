@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { TopicIcon } from "@/components/Bits";
 import PostCard from "@/components/PostCard";
+import PostSearch from "@/components/PostSearch";
 import { listPosts, type Sort } from "@/lib/community";
 import { isTopic, TOPICS, type Topic } from "@/lib/forms";
 import { getSettings } from "@/lib/queries";
@@ -23,11 +24,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
   };
   return (
     <section className="band page"><div className="in">
-      <div className="ends"><h1>Community</h1><Link className="btn" href={`/community/new${topic ? `?topic=${topic}` : ""}`}>New post</Link></div>
+      <div className="ends feedtop"><h1>Community</h1><PostSearch q={q} /><Link className="btn" href={`/community/new${topic ? `?topic=${topic}` : ""}`}>New post</Link></div>
       <div className="feed">
         <div>
           <nav className="chips" aria-label="Topics"><Link href={href({ topic: undefined })} aria-current={!topic || undefined}>All</Link>{Object.entries(TOPICS).map(([k, v]) => <Link key={k} href={href({ topic: k })} aria-current={topic === k || undefined} className={`t-${k}`}><TopicIcon topic={k as Topic} />{v}</Link>)}</nav>
-          <div className="sortbar"><nav className="sorts" aria-label="Sort">{Object.entries(SORTS).map(([k, v]) => <Link key={k} href={href({ sort: k === "hot" ? undefined : k })} aria-current={sort === k || undefined}>{v}</Link>)}</nav><form action="/community" role="search"><input name="q" type="search" enterKeyHint="search" defaultValue={q} maxLength={80} placeholder="Search" aria-label="Search posts" /></form></div>
+          <nav className="sorts" aria-label="Sort">{Object.entries(SORTS).map(([k, v]) => <Link key={k} href={href({ sort: k === "hot" ? undefined : k })} aria-current={sort === k || undefined}>{v}</Link>)}</nav>
           {posts.length ? posts.map((x) => <PostCard key={x.id} post={x} />) : <p className="empty">{q ? `Nothing found for “${q}”.` : "Nothing here yet. Start the first conversation."}</p>}
           <div className="acts pager">{page > 1 && <Link className="btn small line" href={href({ page: page - 1 })}>Newer page</Link>}{more && <Link className="btn small line" href={href({ page: page + 1 })}>Next page</Link>}</div>
         </div>

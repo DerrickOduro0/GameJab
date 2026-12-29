@@ -20,7 +20,7 @@ export function MatchBox({ m }: { m: MatchView }) {
       const id = side === "home" ? m.homeId : m.awayId;
       return (
         <div key={side} className={id === null ? "tbd" : m.winnerId === id ? "won" : m.winnerId ? "lost" : undefined}>
-          {m[side] ? <Crest name={m[side]!.name} look={m[side]!.look} size={18} /> : <i className="blank" />}<span>{id === null && !isBye(m) ? "TBD" : name(m, side)}</span><b>{side === "home" ? m.homeScore : m.awayScore}</b>
+          {m[side] ? <Crest name={m[side]!.name} look={m[side]!.look} size={14} /> : <i className="blank" />}<span>{id === null && !isBye(m) ? "TBD" : name(m, side)}</span><b>{side === "home" ? m.homeScore : m.awayScore}</b>
         </div>
       );
     })}
