@@ -1,13 +1,25 @@
 "use server";
+import { eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { overLimit, requireUser } from "@/lib/auth";
 import { getDb } from "@/lib/db";
-import { fail, type FormState } from "@/lib/forms";
+import { users } from "@/lib/db/schema";
+import { done, fail, type FormState } from "@/lib/forms";
 import { answer, ask, takeBack } from "@/lib/friendly";
+import { getRules } from "@/lib/queries";
 
 const isId = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0 && n < 2_147_483_648;
 const GONE = "That challenge is gone.";
+
+export async function setFree(on: boolean): Promise<FormState> {
+  const me = await requireUser("/friendlies");
+  if (await overLimit(`free:${me.id}`, 30, 60)) return fail("Slow down a little.");
+  const { freeMinutes } = await getRules();
+  await (await getDb()).update(users).set({ freeUntil: on === true ? new Date(Date.now() + freeMinutes * 60_000) : null }).where(eq(users.id, me.id));
+  revalidatePath("/", "layout");
+  return done("");
+}
 
 export async function askFriendly(userId: number): Promise<FormState> {
   const me = await requireUser();

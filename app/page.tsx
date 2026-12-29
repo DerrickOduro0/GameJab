@@ -3,6 +3,7 @@ import { and, eq, ne } from "drizzle-orm";
 import ChatPeek from "@/components/ChatPeek";
 import CupCard from "@/components/CupCard";
 import NextCup from "@/components/NextCup";
+import FreeNow from "@/components/FreeNow";
 import { FlagArt } from "@/components/Flag";
 import Highlights from "@/components/Highlights";
 import { Countdown, LiveRefresh } from "@/components/Live";
@@ -92,6 +93,7 @@ export default async function Home() {
       </section>
       {!me && <section className="band"><div className="in"><h2>How it works</h2><ol className="steps">{HOW.map(([t, d, icon]) => <li key={t}><svg viewBox="0 0 24 24" aria-hidden><path d={icon} fillRule="evenodd" /></svg><div><h3>{t}</h3><p>{d}</p></div></li>)}</ol></div></section>}
 
+      <section className="band"><div className="in"><FreeNow /></div></section>
       {joining && holder && <section className="band"><div className="in"><Link className="card flagstrip" href="/flag"><FlagArt size={44} /><span><b>{mine ? "You hold the flag" : `${holder.name} holds the flag`}</b><small>Held for {heldFor(holder.since)}, with {defended(holder.defences)}</small></span><i>{mine ? "See the line" : "Challenge"}</i></Link></div></section>}
       {!busy && holder && <section className="band"><div className="in"><div className="card nextcup"><h3>No cup is open right now</h3><div className="acts"><NextCup className="btn small" /></div></div></div></section>}
       {!busy && talking}

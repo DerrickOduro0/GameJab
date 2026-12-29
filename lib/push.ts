@@ -1,10 +1,11 @@
 import "server-only";
-import { and, count, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-orm";
 import { generateVAPIDKeys, sendNotification } from "web-push";
 import { getDb } from "./db";
 import { chats, cups, devices, entries, matches, notifications, resultLog, scoreReports, serverKeys, users } from "./db/schema";
 import { runMatchDays } from "./settle";
 import { notify } from "./notify";
+import { rulesFrom } from "./queries";
 import { tellPlayers } from "./results";
 import { tidyPictures } from "./picture-store";
 import { SITE_URL } from "./site";
@@ -25,6 +26,17 @@ export async function pushKeys() {
   if (found) return found;
   await db.insert(serverKeys).values({ name: "push", ...generateVAPIDKeys() }).onConflictDoNothing();
   return read();
+}
+
+// Which of these people may get a chat alert on their phone now, by the organiser's setting. Asking counts as having one.
+export async function mayBuzz(userIds: number[], chat: "lobby" | "cup"): Promise<Set<number>> {
+  try {
+    const db = await getDb(), rules = await rulesFrom(db), gap = chat === "lobby" ? rules.lobbyBuzz : rules.cupBuzz;
+    if (gap < 0) return new Set();
+    if (!gap) return new Set(userIds);
+    const [last, set] = chat === "lobby" ? [users.buzzedAt, { buzzedAt: new Date() }] as const : [users.cupBuzzedAt, { cupBuzzedAt: new Date() }] as const;
+    return new Set((await db.update(users).set(set).where(and(inArray(users.id, userIds), or(isNull(last), lt(last, new Date(Date.now() - gap * 60_000))))).returning({ id: users.id })).map((u) => u.id));
+  } catch (error) { console.error("Alerts failed:", error); return new Set(); }
 }
 
 // Sends saved notifications to people's phones. Runs after the page has answered, so nobody waits for it.

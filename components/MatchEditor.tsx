@@ -2,10 +2,10 @@ import "server-only";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { clearResult, saveMatchDetails, saveScore, saveWalkover, setDeadline, setLive } from "@/app/actions/organiser";
 import { acceptReport } from "@/app/actions/scores";
-import { lastDay } from "@/lib/days";
+import { byWhen, lastDay } from "@/lib/days";
 import { getDb } from "@/lib/db";
 import { entries, matches, resultLog, scoreReports, users } from "@/lib/db/schema";
-import { formatDay, formatWhen, toLocalInput } from "@/lib/format";
+import { formatWhen, toLocalInput } from "@/lib/format";
 import type { MatchView } from "@/lib/queries";
 import { sameScore, sayScore } from "@/lib/results";
 import Link from "next/link";
@@ -38,7 +38,7 @@ export default function MatchEditor({ m, cupId, phones, reports, log, where, ope
   const done = m.state === "done", fixed = done && m.stage === "flag";
   const needsYou = needs(m, reports);
   const state = needsYou ? "Needs you" : m.state === "live" ? "Live now" : m.walkover ? (m.winnerId ? "No-show" : "Not played") : m.homePens !== null ? `Penalties ${m.homePens}–${m.awayPens}`
-    : done ? null : reports.length > 0 ? "One score in, waiting for the other player" : m.playAt ? formatWhen(m.playAt) : m.dueAt ? `Play by ${formatDay(lastDay(m.dueAt))}` : "No time set";
+    : done ? null : reports.length > 0 ? "One score in, waiting for the other player" : m.playAt ? formatWhen(m.playAt) : m.dueAt ? `Play by ${byWhen(m.dueAt).replace("the end of ", "")}` : "No time set";
   const side = (s: "home" | "away") => ({ name: name(m, s), crest: m[s] && <Crest name={m[s]!.name} look={m[s]!.look} size={34} />, goals: s === "home" ? m.homeScore : m.awayScore, pens: s === "home" ? m.homePens : m.awayPens });
   const end = (s: "home" | "away") => <span className={`side${m.winnerId && m.winnerId !== (s === "home" ? m.homeId : m.awayId) ? " lost" : ""}`}><i>{m[s] ? <Crest name={m[s]!.name} look={m[s]!.look} size={22} /> : <u />}</i><b>{name(m, s)}</b></span>;
   const contacts = [m.home, m.away].filter((p) => p && phones.get(p.id));

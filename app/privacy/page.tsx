@@ -9,7 +9,7 @@ const PARTS = [
   ["Live chat", "On a live stream we show the messages and names from its public YouTube chat, using YouTube's API Services. They're cleared within a day or so. Google's privacy policy covers YouTube: policies.google.com/privacy."],
   ["Connection addresses", "We briefly count sign-in and sign-up attempts by internet address, to stop abuse. The count is cleared within a few days."],
   ["Score screenshots", "The screenshots sent with scores can only be opened by the two players and the organisers. They're deleted after two weeks. Crop out anything private first."],
-  ["Pictures", "Pictures in posts and chats can be seen by anyone. We remove hidden details like where a photo was taken before it's sent. Chat pictures are deleted after 30 days, and pictures in posts stay until you delete the post."],
+  ["Pictures", "Pictures in posts and chats can be seen by anyone. We remove hidden details like where a photo was taken before it's sent. Chat pictures are deleted after a while (usually 30 days), and pictures in posts stay until you delete the post."],
   ["Phone alerts", "If you turn them on, we keep the address your browser gives us for that device, and send alerts through your browser maker's service. Turning alerts off or signing out deletes it."],
   ["Leaving", "You can delete your account in Settings at any time. That removes your profile, posts, comments and number. Results from cups you played stay under your in-game username."],
 ];

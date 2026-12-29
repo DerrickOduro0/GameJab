@@ -78,7 +78,7 @@ export async function say(where: string, what: { text?: string; sticker?: string
     deaf.add(answered);
     await notify(tx, named.filter((n) => !deaf.has(n)), `${me.username} mentioned you in ${about.title}. ${said}`, href, "social");
     for (const n of named) deaf.add(n);
-    await notifyChat(tx, (await audience(tx, at.kind, at.id)).filter((n) => !deaf.has(n)), { name: about.title, href: about.href }, said, href);
+    await notifyChat(tx, (await audience(tx, at.kind, at.id)).filter((n) => !deaf.has(n)), { name: about.title, href: about.href }, said, href, at.kind === "lobby" ? "lobby" : "cup");
     return { ok: true, id: row.id };
   });
 }

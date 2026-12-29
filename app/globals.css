@@ -230,4 +230,6 @@ body:has(.room:not(.inline-room)) .foot { display: none; } .room { position: rel
 
 .sendrow .btn { display: inline-flex; align-items: center; justify-content: center; }
 .pic-row { margin-top: 8px; }
+.free { display: grid; gap: 10px; justify-items: start; } .free > * { margin: 0; } .free > .ends, .free > ul { width: 100%; } .free .ends { align-items: baseline; } .free .ends small, .free p { font-size: 13.5px; color: var(--soft); } .free .duels li:last-child { border-bottom: 0; } .free h2 { font-size: 16px; }
 .duels { display: grid; } .duels li { display: flex; align-items: center; flex-wrap: wrap; gap: 9px 11px; padding: 11px 0; border-bottom: 1px solid var(--line); } .duels li > span:not(.act) { flex: 1 1 120px; min-width: 0; display: grid; } .duels small { color: var(--soft); font-size: 13px; } .duels b a { text-decoration: none; } .duels .acts { margin: 0; } .duels .res { min-width: 54px; padding: 6px 10px; border-radius: 8px; background: var(--raise); text-align: center; font-weight: 750; text-decoration: none; font-variant-numeric: tabular-nums; }
+.rulebox { display: grid; gap: 10px; } .rulebox + .rulebox { padding-top: 14px; border-top: 1px solid var(--line); } @media (max-width: 560px) { .rulebox .grid2 { grid-template-columns: 1fr; } }

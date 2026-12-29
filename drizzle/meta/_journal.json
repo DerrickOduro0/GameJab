@@ -134,6 +134,13 @@
       "when": 1798581153789,
       "tag": "0018_challenges",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798587207795,
+      "tag": "0019_rules_free_calm",
+      "breakpoints": true
     }
   ]
 }

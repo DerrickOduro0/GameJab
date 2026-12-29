@@ -2,17 +2,19 @@ import "server-only";
 import { and, asc, count, desc, eq, gte, lte, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { cache } from "react";
 import { getMe, isBanned } from "./auth";
-import { deadline, lastDay } from "./days";
+import { byWhen, flagAwake, inHours } from "./days";
 import { getDb, type Tx } from "./db";
 import { cups, entries, flagBouts, flagQueue, flagReigns, flagState, matches, plans, resultLog, users, type Cup, type Match } from "./db/schema";
-import { formatDay, formatTime } from "./format";
+import { formatTime } from "./format";
 import { done, fail, type FormState } from "./forms";
 import { KNOCKOUT } from "./league";
 import { defaultLook, type Look } from "./look";
 import { notify } from "./notify";
+import { rulesFrom } from "./queries";
+import { clock } from "./rules";
 
-export const WAIT_HOURS = 5; // before you can challenge someone who has just beaten you
-const WAIT = WAIT_HOURS * 3_600_000;
+const HOUR = 3_600_000;
+const again = (hours: number) => (hours ? `You can challenge them again in ${hours} ${hours === 1 ? "hour" : "hours"}.` : "You can challenge them again now.");
 const MAX_LINE = 20;
 
 export type Holder = { entryId: number; name: string; username: string | null; look: Look | null };
@@ -85,6 +87,8 @@ export async function flagEntry(tx: Tx, cupId: number, user: { id: number; usern
 
 // When this player may challenge the holder again after losing to them, or null if they can now.
 export async function waitUntil(tx: Pick<Tx, "select">, entryId: number, holderId: number): Promise<Date | null> {
+  const WAIT = (await rulesFrom(tx)).flagWait * HOUR;
+  if (!WAIT) return null;
   const [last] = await tx.select({ at: flagBouts.endedAt }).from(flagBouts).where(and(
     gte(flagBouts.endedAt, new Date(Date.now() - WAIT)),
     or(and(eq(flagBouts.holderId, holderId), eq(flagBouts.challengerId, entryId), eq(flagBouts.outcome, "kept")), and(eq(flagBouts.holderId, entryId), eq(flagBouts.challengerId, holderId), eq(flagBouts.outcome, "taken"))),
@@ -94,21 +98,21 @@ export async function waitUntil(tx: Pick<Tx, "select">, entryId: number, holderI
 
 // Starts the next flag match, if the holder is free and someone in line may play them.
 export async function nextBout(tx: Tx, cup: Cup, paused: boolean) {
-  const holder = await reignNow(tx);
-  if (paused || !holder || (await boutNow(tx))) return;
+  const holder = await reignNow(tx), rules = await rulesFrom(tx);
+  if (paused || !holder || !flagAwake(rules) || (await boutNow(tx))) return;
   const line = await tx.select({ id: flagQueue.id, entryId: flagQueue.entryId, name: entries.name, userId: flagQueue.userId, bannedUntil: users.bannedUntil }).from(flagQueue)
     .innerJoin(entries, eq(entries.id, flagQueue.entryId)).innerJoin(users, eq(users.id, flagQueue.userId)).orderBy(asc(flagQueue.id));
   for (const next of line) {
     if (next.entryId === holder.entryId || isBanned(next)) { await tx.delete(flagQueue).where(eq(flagQueue.id, next.id)); continue; }
     if (await waitUntil(tx, next.entryId, holder.entryId)) continue; // keeps their place, in case the flag moves
     const [{ last }] = await tx.select({ last: count() }).from(matches).where(eq(matches.cupId, cup.id));
-    const dueAt = deadline(1, null);
+    const dueAt = inHours(rules.flagHours);
     const [m] = await tx.insert(matches).values({ cupId: cup.id, stage: "flag", round: 0, slot: last, homeId: holder.entryId, awayId: next.entryId, dueAt }).returning();
     await tx.insert(flagBouts).values({ matchId: m.id, holderId: holder.entryId, challengerId: next.entryId });
     await tx.delete(flagQueue).where(eq(flagQueue.id, next.id));
-    const by = formatDay(lastDay(dueAt));
-    await notify(tx, [holder.userId], `${next.name} wants your flag. Play them by the end of ${by}, or you could lose it.`, `/matches/${m.id}`);
-    await notify(tx, [next.userId], `It's your turn. Play ${holder.name} for the flag by the end of ${by}.`, `/matches/${m.id}`);
+    const by = byWhen(dueAt);
+    await notify(tx, [holder.userId], `${next.name} wants your flag. Play them by ${by}, or you could lose it.`, `/matches/${m.id}`);
+    await notify(tx, [next.userId], `It's your turn. Play ${holder.name} for the flag by ${by}.`, `/matches/${m.id}`);
     return;
   }
 }
@@ -123,7 +127,7 @@ const tellFollowers = async (tx: Tx, not: (number | null)[], text: string) =>
 
 // Called once a flag match's score is saved. A win or a draw keeps the flag.
 export async function afterBout(tx: Tx, cup: Cup, m: Match): Promise<string> {
-  const [state] = await tx.select().from(flagState);
+  const [state] = await tx.select().from(flagState), { flagWait } = await rulesFrom(tx);
   const people = await tx.select({ id: entries.id, name: entries.name, userId: entries.userId }).from(entries).where(inArray(entries.id, [m.homeId!, m.awayId!]));
   const holder = people.find((p) => p.id === m.homeId)!, rival = people.find((p) => p.id === m.awayId)!;
   const taken = m.winnerId === rival.id, played = m.homeScore !== null;
@@ -131,13 +135,13 @@ export async function afterBout(tx: Tx, cup: Cup, m: Match): Promise<string> {
   if (taken) {
     await passTo(tx, rival.id, `Beat ${holder.name}`);
     await notify(tx, [rival.userId], "You hold the flag! Everyone will be coming for it.", "/flag");
-    await notify(tx, [holder.userId], `${rival.name} took the flag from you. You can challenge them again in ${WAIT_HOURS} hours.`, "/flag");
+    await notify(tx, [holder.userId], `${rival.name} took the flag from you. ${again(flagWait)}`, "/flag");
     await tellFollowers(tx, [rival.userId, holder.userId], `${rival.name} took the flag from ${holder.name}.`);
   } else {
     const now = await reignNow(tx);
     if (now && played && !m.walkover) await tx.update(flagReigns).set({ defences: now.defences + 1 }).where(eq(flagReigns.id, now.id));
     await notify(tx, [holder.userId], played ? `You kept the flag against ${rival.name}.` : `${rival.name} didn't play in time, so you keep the flag.`, "/flag");
-    await notify(tx, [rival.userId], played ? `${holder.name} kept the flag. You can challenge them again in ${WAIT_HOURS} hours.` : "Your turn for the flag ran out. You can join the line again.", "/flag");
+    await notify(tx, [rival.userId], played ? `${holder.name} kept the flag. ${again(flagWait)}` : "Your turn for the flag ran out. You can join the line again.", "/flag");
   }
   await nextBout(tx, cup, state?.paused ?? false);
   return taken ? `${rival.name} takes the flag.` : `${holder.name} keeps the flag.`;
@@ -188,7 +192,9 @@ export async function joinLine(tx: Tx, user: { id: number; username: string; gam
   if (!added) return fail("You're already in line.");
   await nextBout(tx, flag.cup, false);
   const [still] = await tx.select({ id: flagQueue.id }).from(flagQueue).where(eq(flagQueue.id, added.id));
-  return done(still ? "You're in line. We'll tell you when it's your turn." : `It's on. Play ${holder.name} by the end of tomorrow.`);
+  const rules = await rulesFrom(tx);
+  if (!still) return done(`It's on. Play ${holder.name} by ${byWhen(inHours(rules.flagHours))}.`);
+  return done(flagAwake(rules) ? "You're in line. We'll tell you when it's your turn." : `You're in line. Flag matches start again at ${clock(rules.flagFrom)}.`);
 }
 
 // Run with the reminders: moves the line on after a rest, and frees the flag if its holder is gone.
@@ -208,7 +214,8 @@ export async function tendFlag() {
     }
     await nextBout(tx, flag.cup, flag.paused);
     // Their wait is over, and the player who beat them still has it: ask them back.
-    const over = await tx.update(flagBouts).set({ calledBack: true }).where(and(eq(flagBouts.calledBack, false), lte(flagBouts.endedAt, new Date(Date.now() - WAIT)))).returning();
+    const { flagWait } = await rulesFrom(tx);
+    const over = await tx.update(flagBouts).set({ calledBack: true }).where(and(eq(flagBouts.calledBack, false), lte(flagBouts.endedAt, new Date(Date.now() - flagWait * HOUR)))).returning();
     const now = await reignNow(tx);
     const told = new Set<number>();
     for (const b of now && !flag.paused ? over : []) {

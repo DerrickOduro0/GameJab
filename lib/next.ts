@@ -5,8 +5,8 @@ import { getDb } from "./db";
 import { cups, entries, matches, plans, scoreReports } from "./db/schema";
 import { waitingFor } from "./friendly";
 import { deskJobs } from "./jobs";
-import { lastDay } from "./days";
-import { formatDay, formatWhen } from "./format";
+import { byWhen } from "./days";
+import { formatWhen } from "./format";
 import { sameScore, sayScore } from "./results";
 
 export type Step = { title: string; text: string; href: string; label: string; urgent?: boolean };
@@ -35,7 +35,7 @@ export async function nextSteps(me: Me): Promise<Step[]> {
       const href = `/matches/${m.id}`;
       const plan = planned.find((x) => x.matchId === m.id && x.userId !== me.id);
       const over = m.dueAt !== null && m.dueAt <= new Date();
-      const by = m.dueAt && `Play by the end of ${formatDay(lastDay(m.dueAt))}.`;
+      const by = m.dueAt && `Play by ${byWhen(m.dueAt)}.`;
       const early = m.state !== "live" && m.playAt !== null && m.playAt > new Date();
       if (theirs && !said) steps.push({  urgent: true, title: `Check the score against ${rival}`, text: `${rival} reported ${sayScore(theirs)}. Is that right?`, href, label: "Check it" });
       else if (said && theirs && !sameScore(said, theirs)) steps.push({  title: `You and ${rival} don't agree`, text: m.stage === "friendly" ? "Agree on one score in the match chat, or it won't count." : "The organiser will decide the result.", href, label: "See the match" });

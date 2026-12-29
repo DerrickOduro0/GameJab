@@ -223,7 +223,7 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
     {m.quote && <button type="button" className="quote" onClick={() => jump(m.quote!.id)}>{m.quote.by && <b>{m.quote.by}</b>}<span>{m.quote.text}</span></button>}
     {p && <button type="button" className="pic" aria-label="Open the picture" style={{ aspectRatio: `${p.w} / ${p.h}`, width: Math.round(Math.max(130, Math.min(250, (300 * p.w) / p.h))) }} onClick={() => { if (Date.now() - opened.current > 700) setZoom(local ?? picUrl(m.pic!.id)); }}>
       <img src={local ?? picUrl(m.pic!.id, true)} alt="" draggable={false} /></button>}
-    {isSticker(m.sticker) ? <Sticker name={m.sticker} size={112} /> : m.text ? <p><Names text={m.text} /></p> : !p && <p className="faded">Picture cleared after 30 days</p>}
+    {isSticker(m.sticker) ? <Sticker name={m.sticker} size={112} /> : m.text ? <p><Names text={m.text} /></p> : !p && <p className="faded">Picture cleared</p>}
     <time>{stamp}</time></>; };
 
   let day = "", by: number | null | undefined, last = 0;

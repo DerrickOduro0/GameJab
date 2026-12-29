@@ -4,12 +4,12 @@ import { randomUUID } from "node:crypto";
 import { isStaff, overLimit, type Me } from "./auth";
 import { getDb } from "./db";
 import { pictures } from "./db/schema";
+import { getRules, rulesFrom } from "./queries";
 import { dropFiles, hasFiles, putFile } from "./files";
-import { CHAT_DAYS, MAX_MOVING, MAX_SMALL, MAX_STILL } from "./pictures";
+import { MAX_MOVING, MAX_SMALL, MAX_STILL } from "./pictures";
 
 // Pictures go to file storage. Until its key is set they're kept in the database, which has less room.
 const ROOM = { files: 1_000_000_000, database: 150_000_000 };
-const DAILY = 20;
 
 export async function storage() {
   const files = hasFiles();
@@ -57,6 +57,8 @@ export async function keepPictures(me: Me, form: FormData, max: number): Promise
   }
   const s = await storage();
   if (s.part >= 0.9) return { problem: "There's no room for new pictures right now. Send it without one." };
+  const DAILY = (await getRules()).pictures;
+  if (!isStaff(me) && !DAILY) return { problem: "Pictures are switched off for now." };
   if (!isStaff(me)) for (let i = 0; i < ready.length; i++) if (await overLimit(`pictures:${me.id}`, DAILY, 1440)) return { problem: `That's ${DAILY} pictures today. Try again tomorrow.` };
   const db = await getDb(), ids: number[] = [];
   for (const { full, small } of ready) {
@@ -73,11 +75,11 @@ export async function keepPictures(me: Me, form: FormData, max: number): Promise
   return { ids };
 }
 
-// Clears chat pictures after 30 days and ones nothing uses any more, then moves waiting ones into file storage.
+// Clears chat pictures after the time the organiser chose, and ones nothing uses any more, then moves waiting ones into file storage.
 export async function tidyPictures() {
-  const db = await getDb(), ago = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+  const db = await getDb(), { chatDays } = await rulesFrom(db), ago = (hours: number) => new Date(Date.now() - hours * 3_600_000);
   const old = await db.select({ id: pictures.id, name: pictures.name, stored: pictures.stored, hasSmall: pictures.hasSmall }).from(pictures)
-    .where(or(and(isNull(pictures.commentId), isNull(pictures.postId), lt(pictures.createdAt, ago(3))), and(isNotNull(pictures.commentId), lt(pictures.createdAt, ago(CHAT_DAYS * 24))))).limit(100);
+    .where(or(and(isNull(pictures.commentId), isNull(pictures.postId), lt(pictures.createdAt, ago(3))), and(isNotNull(pictures.commentId), lt(pictures.createdAt, ago(chatDays * 24))))).limit(100);
   const gone = old.filter((p) => !p.stored || hasFiles());
   if (gone.length) {
     await dropFiles(gone.filter((p) => p.stored).flatMap((p) => (p.hasSmall ? [p.name, `${p.name}-s`] : [p.name])));

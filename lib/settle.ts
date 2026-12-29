@@ -1,12 +1,13 @@
 import "server-only";
-import { and, eq, gt, inArray, isNotNull, isNull, lte, ne } from "drizzle-orm";
-import { endOfDay, lastDay, READY_BY, verdict, WARN } from "./days";
+import { and, eq, gt, inArray, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
+import { byWhen, endOfDay, flagWarn, inHours, readyBy, verdict, WARN } from "./days";
 import { getDb, type Tx } from "./db";
 import { cups, entries, matches, plans, scoreReports, type Match } from "./db/schema";
 import { tendFlag } from "./flag";
 import { tendFriendlies } from "./friendly";
-import { formatDay, formatWhen } from "./format";
+import { formatWhen } from "./format";
 import { notify } from "./notify";
+import { rulesFrom } from "./queries";
 import { lockCup, recordResult, staffIds, tellPlayers } from "./results";
 
 const pair = async (tx: Tx, m: Match) => {
@@ -23,7 +24,7 @@ export async function sendOwnReminders() {
       if (match.state === "done" || match.homeId === null || match.awayId === null) continue;
       const { home, away } = await pair(tx, match);
       const rival = home.userId === plan.userId ? away.name : home.name;
-      await notify(tx, [plan.userId], `Your reminder: play ${rival}${match.playAt && match.playAt > new Date() ? ` at ${formatWhen(match.playAt)}` : match.dueAt ? ` by the end of ${formatDay(lastDay(match.dueAt))}` : ""}.`, `/matches/${match.id}`);
+      await notify(tx, [plan.userId], `Your reminder: play ${rival}${match.playAt && match.playAt > new Date() ? ` at ${formatWhen(match.playAt)}` : match.dueAt ? ` by ${byWhen(match.dueAt)}` : ""}.`, `/matches/${match.id}`);
     }
   });
 }
@@ -31,13 +32,15 @@ export async function sendOwnReminders() {
 // Warns players a few hours before their day ends.
 async function warnPlayers() {
   await (await getDb()).transaction(async (tx) => {
+    const { flagHours } = await rulesFrom(tx);
     const soon = await tx.update(matches).set({ warnedAt: new Date() }).where(and(
       ne(matches.state, "done"), isNull(matches.warnedAt), isNotNull(matches.homeId), isNotNull(matches.awayId),
       gt(matches.dueAt, new Date()), lte(matches.dueAt, new Date(Date.now() + WARN)),
+      or(ne(matches.stage, "flag"), lte(matches.dueAt, new Date(Date.now() + flagWarn(flagHours)))),
     )).returning();
     for (const m of soon) {
       const said = await tx.select({ id: scoreReports.id }).from(scoreReports).where(eq(scoreReports.matchId, m.id));
-      if (!said.length) await tellPlayers(tx, m, (rival) => `Last chance: play ${rival} before midnight. If you're free, tap “I'm ready to play” now.`);
+      if (!said.length) await tellPlayers(tx, m, (rival) => `Last chance: play ${rival} by ${byWhen(m.dueAt!)}. If you're free, tap “I'm ready to play” now.`);
     }
   });
 }
@@ -61,7 +64,7 @@ async function settle(tx: Tx, cupId: number, id: number) {
   const { home, away } = await pair(tx, m);
   const [said, ready] = await Promise.all([
     tx.select({ id: scoreReports.id }).from(scoreReports).where(eq(scoreReports.matchId, id)),
-    tx.select({ userId: plans.userId }).from(plans).where(and(eq(plans.matchId, id), lte(plans.readyAt, new Date(m.dueAt.getTime() - READY_BY)))),
+    tx.select({ userId: plans.userId }).from(plans).where(and(eq(plans.matchId, id), lte(plans.readyAt, new Date(m.dueAt.getTime() - readyBy(m))))),
   ]);
   const isReady = (userId: number | null) => ready.some((r) => r.userId === userId);
   const what = verdict({ knockout: m.stage !== "table", extended: m.extended, reports: said.length, live: m.state === "live", accounts: home.userId !== null && away.userId !== null, homeReady: isReady(home.userId), awayReady: isReady(away.userId) });
@@ -75,10 +78,10 @@ async function settle(tx: Tx, cupId: number, id: number) {
   } else if (what === "none" || nobody) {
     await recordResult(tx, cupId, id, { kind: "void" }, { userId: null, how: "neither was ready by the deadline" });
   } else if (what === "extra") {
-    const dueAt = endOfDay(m.dueAt);
-    await tx.update(matches).set({ dueAt, extended: true, warnedAt: null }).where(eq(matches.id, id));
+    const quick = m.stage === "flag", dueAt = quick ? inHours(1) : endOfDay(m.dueAt);
+    await tx.update(matches).set({ dueAt, extended: true, warnedAt: quick ? new Date() : null }).where(eq(matches.id, id));
     await tx.update(plans).set({ readyAt: null }).where(eq(plans.matchId, id));
-    await tellPlayers(tx, m, (rival) => `You and ${rival} were both ready, so you have one extra day. Play by the end of ${formatDay(lastDay(dueAt))}.`);
+    await tellPlayers(tx, m, (rival) => `You and ${rival} were both ready, so you have one extra ${quick ? "hour" : "day"}. Play by ${byWhen(dueAt)}.`);
   } else {
     await tx.update(matches).set({ chasedAt: new Date() }).where(eq(matches.id, id));
     const why = said.length ? "only has one side's word" : !m.extended && !ready.length ? "wasn't played and neither player was ready" : "wasn't played";

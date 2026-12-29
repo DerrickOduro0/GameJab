@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, desc, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, gte, inArray, isNull, lt, ne, notInArray, or, sql } from "drizzle-orm";
 import { getMe, type Me } from "./auth";
 import { deadline, lastDay } from "./days";
 import { getDb, type Tx } from "./db";
@@ -10,10 +10,10 @@ import { done, fail, type FormState } from "./forms";
 import { KNOCKOUT } from "./league";
 import { defaultLook, type Look } from "./look";
 import { notify } from "./notify";
+import { rulesFrom } from "./queries";
 
 // Friendlies: one player asks another, and if they accept there's a match to play. They never touch the rankings.
 // Their matches live under one hidden cup, like the flag's, so they get the same match page, chat and score reports.
-export const ANSWER_DAYS = 2, PLAY_DAYS = 3;
 const MAX_OPEN = 5, DAY = 86_400_000;
 
 // Everyone changing a friendly takes turns on this row.
@@ -37,9 +37,10 @@ export async function ask(tx: Tx, me: Me, toId: number): Promise<FormState> {
   if (no) return fail(`${them.username} said no today. Try again tomorrow.`);
   const [{ n }] = await tx.select({ n: count() }).from(challenges).where(and(openOne, eq(challenges.fromId, me.id)));
   if (n >= MAX_OPEN) return fail(`You have ${MAX_OPEN} challenges waiting. Let some be answered first.`);
+  const { answerDays } = await rulesFrom(tx);
   await tx.insert(challenges).values({ fromId: me.id, toId });
   await notify(tx, [toId], `${me.username} challenges you to a friendly. Accept or say no.`, "/friendlies");
-  return done(`Sent. ${them.username} has ${ANSWER_DAYS} days to answer.`);
+  return done(`Sent. ${them.username} has ${answerDays} ${answerDays === 1 ? "day" : "days"} to answer.`);
 }
 
 const playing = async (tx: Pick<Tx, "select">, a: number, b: number) => (await tx.select({ id: matches.id }).from(challenges).innerJoin(matches, eq(matches.id, challenges.matchId))
@@ -56,8 +57,9 @@ export async function answer(tx: Tx, me: Me, id: number, yes: boolean): Promise<
   }
   const people = await tx.select({ id: users.id, username: users.username, gameName: users.gameName }).from(users).where(inArray(users.id, [c.fromId, c.toId]));
   const from = await flagEntry(tx, cup.id, people.find((p) => p.id === c.fromId)!), to = await flagEntry(tx, cup.id, people.find((p) => p.id === c.toId)!);
-  const dueAt = deadline(PLAY_DAYS, null);
+  const dueAt = deadline((await rulesFrom(tx)).playDays, null);
   const [m] = await tx.insert(matches).values({ cupId: cup.id, stage: "friendly", round: 0, slot: c.id, homeId: from.id, awayId: to.id, dueAt }).returning({ id: matches.id });
+  await tx.update(users).set({ freeUntil: null }).where(inArray(users.id, [c.fromId, c.toId])); // they've found a game
   await tx.update(challenges).set({ answer: "yes", endedAt: new Date(), matchId: m.id }).where(eq(challenges.id, id));
   await notify(tx, [c.fromId], `${to.name} accepted your friendly. Play by the end of ${formatDay(lastDay(dueAt))}.`, `/matches/${m.id}`);
   return { ok: true, message: "", match: m.id };
@@ -70,7 +72,23 @@ export async function takeBack(tx: Tx, me: Me, id: number): Promise<FormState> {
 }
 
 // Challenges nobody answered stop waiting.
-export const tendFriendlies = async () => { await (await getDb()).update(challenges).set({ answer: "late", endedAt: new Date() }).where(and(openOne, lt(challenges.createdAt, new Date(Date.now() - ANSWER_DAYS * DAY)))); };
+export const tendFriendlies = async () => { const db = await getDb(), { answerDays } = await rulesFrom(db); await db.update(challenges).set({ answer: "late", endedAt: new Date() }).where(and(openOne, lt(challenges.createdAt, new Date(Date.now() - answerDays * DAY)))); };
+
+// The people who've said they're free, newest first, with what's already going on between them and whoever's looking.
+export async function freeNow(me: Me | null) {
+  const db = await getDb(), now = new Date();
+  const hidden = me ? (await db.select({ a: blocks.userId, b: blocks.blockedId }).from(blocks).where(or(eq(blocks.userId, me.id), eq(blocks.blockedId, me.id)))).map((x) => (x.a === me.id ? x.b : x.a)) : [];
+  const [people, mine, own] = await Promise.all([
+    db.select({ ...face, gameName: users.gameName }).from(users).where(and(gt(users.freeUntil, now), or(isNull(users.bannedUntil), lt(users.bannedUntil, now)), me ? ne(users.id, me.id) : undefined, hidden.length ? notInArray(users.id, hidden) : undefined)).orderBy(desc(users.freeUntil)).limit(8),
+    me ? db.select({ fromId: challenges.fromId, toId: challenges.toId, endedAt: challenges.endedAt, matchId: challenges.matchId }).from(challenges).leftJoin(matches, eq(matches.id, challenges.matchId)).where(and(or(eq(challenges.fromId, me.id), eq(challenges.toId, me.id)), or(openOne, ne(matches.state, "done")))) : [],
+    me ? db.select({ until: users.freeUntil }).from(users).where(eq(users.id, me.id)) : [],
+  ]);
+  const until = own[0]?.until;
+  return { until: until && until > now ? until : null, list: people.map((p) => {
+    const c = mine.find((x) => x.fromId === p.id || x.toId === p.id);
+    return { ...withLook(p), gameName: p.gameName, state: c && !c.endedAt ? (c.fromId === p.id ? ("asked" as const) : ("sent" as const)) : null, match: c?.endedAt ? c.matchId : null };
+  }) };
+}
 
 // What the Challenge button should say on someone's profile.
 export async function between(me: Me | null, themId: number) {

@@ -16,6 +16,7 @@ import { buildTable, drawProblem, groupOf, hasTable, matchCount, type Format } f
 import { cupMatches, leaveTable, lockCup, openKnockout, recordResult, rejoinTable, tellPlayers, type By } from "@/lib/results";
 import { readShot } from "@/lib/shot";
 import { clearSample, fillSample } from "@/lib/sample";
+import { fillRules, RULE_KEYS } from "@/lib/rules";
 import { fullLink, videoProblem } from "@/lib/video-check";
 
 const refresh = () => revalidatePath("/", "layout");
@@ -344,6 +345,18 @@ export async function saveSettings(_: FormState, data: FormData): Promise<FormSt
   await (await getDb()).insert(settings).values({ id: 1, ...form.data }).onConflictDoUpdate({ target: settings.id, set: form.data });
   refresh();
   return done("Settings saved.");
+}
+
+// The numbers behind the flag, alerts, friendlies and pictures. `reset` puts them all back.
+export async function saveRules(_: FormState, data: FormData): Promise<FormState> {
+  await requireOrganiser();
+  const rules = fillRules(data.get("reset") ? {} : Object.fromEntries(RULE_KEYS.map((k) => [k, Number(data.get(k) ?? NaN)])));
+  if (rules.flagFrom === rules.flagTo) return fail("The flag's two times are the same. Choose 00:00 and midnight for all day.");
+  const db = await getDb(), resetAt = data.get("reset") ? Date.now() : (await db.select({ rules: settings.rules }).from(settings))[0]?.rules.resetAt; // lets the page show a fresh form after a reset
+  const saved = { ...rules, resetAt };
+  await db.insert(settings).values({ id: 1, rules: saved }).onConflictDoUpdate({ target: settings.id, set: { rules: saved } });
+  refresh();
+  return done(data.get("reset") ? "Back to the usual settings." : "Saved. It applies from now on.");
 }
 
 // Sample data is for your own computer only, so made-up people never appear on the live site.

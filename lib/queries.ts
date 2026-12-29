@@ -1,7 +1,8 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { cache } from "react";
-import { getDb } from "./db";
+import { getDb, type Tx } from "./db";
+import { fillRules } from "./rules";
 import { isBye, roundName } from "./cup";
 import { groupName, hasTable, standings, type Format, type Row } from "./league";
 import { defaultLook, type Look } from "./look";
@@ -32,8 +33,11 @@ export const isPlayOff = (f: Format, ko: Pick<Match, "round" | "homeId" | "awayI
 
 export const getSettings = cache(async (): Promise<Settings> => {
   const [row] = await (await getDb()).select().from(settings);
-  return row ?? { id: 1, youtubeUrl: "", tiktokUrl: "", whatsappUrl: "", blockedWords: "" };
+  return row ?? { id: 1, youtubeUrl: "", tiktokUrl: "", whatsappUrl: "", blockedWords: "", rules: {} };
 });
+// Read with whatever is already open, so it's safe in the middle of a change.
+export const rulesFrom = async (db: Pick<Tx, "select">) => fillRules((await db.select({ rules: settings.rules }).from(settings))[0]?.rules);
+export const getRules = cache(async () => rulesFrom(await getDb()));
 
 export async function viewCup(cup: Cup, only?: number): Promise<CupView> {
   const db = await getDb();

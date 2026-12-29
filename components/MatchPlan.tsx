@@ -2,7 +2,7 @@ import { count, eq, inArray } from "drizzle-orm";
 import Link from "next/link";
 import { acceptTime, clearReminder, offerTime, sayReady, setReminder } from "@/app/actions/plans";
 import { getMe } from "@/lib/auth";
-import { lastDay, opensAt, READY_BY } from "@/lib/days";
+import { byWhen, opensAt, readyBy } from "@/lib/days";
 import { getDb } from "@/lib/db";
 import { devices, entries, plans, scoreReports } from "@/lib/db/schema";
 import { formatDay, formatWhen, toLocalInput } from "@/lib/format";
@@ -32,19 +32,19 @@ export default async function MatchPlan({ m, days }: { m: MatchView; days: numbe
   if (over) return <div className="card"><h2>The deadline has passed</h2><p>If you played, report the score below. If not, the result will be settled soon.</p></div>;
   const agreed = m.playAt && m.playAt > now ? m.playAt : null;
   const offer = theirs?.offerAt && theirs.offerAt > now ? theirs.offerAt : null;
-  const canReady = m.dueAt && hasAccount && m.dueAt.getTime() - now.getTime() >= READY_BY;
+  const canReady = m.dueAt && hasAccount && m.dueAt.getTime() - now.getTime() >= readyBy(m);
   const start = friendly ? null : opensAt(m, days), opens = start && start > now ? start : null;
-  const limits = { type: "datetime-local", name: "at", required: true, min: toLocalInput(now), max: m.dueAt ? toLocalInput(lastDay(m.dueAt)) : undefined } as const;
+  const limits = { type: "datetime-local", name: "at", required: true, min: toLocalInput(now), max: m.dueAt ? toLocalInput(new Date(m.dueAt.getTime() - 60_000)) : undefined } as const;
   return (
     <div className="card plan">
-      {m.dueAt && <><h2>Play by the end of {formatDay(lastDay(m.dueAt))}</h2><Countdown to={m.dueAt.toISOString()} late="The deadline has passed" label="Time left to play" line /></>}
+      {m.dueAt && <><h2>Play by {byWhen(m.dueAt)}</h2><Countdown to={m.dueAt.toISOString()} late="The deadline has passed" label="Time left to play" line /></>}
       {agreed && <p><b>{m.dueAt ? "You agreed to play" : "Kick-off"} {formatWhen(agreed)}.</b></p>}
       {offer && <div className="offer"><p><b>{rival} suggests {formatWhen(offer)}</b></p><ActionButton action={acceptTime.bind(null, m.id, offer.getTime())} className="btn">Accept this time</ActionButton></div>}
       {theirs?.readyAt && <p className="yes">{rival} is ready to play. Find them in eFootball by username.</p>}
       {mine?.readyAt ? <p className="yes">You said you&apos;re ready {formatWhen(mine.readyAt)}.{!friendly && ` If ${rival} never answers, you get the win.`}</p>
         : opens ? <p className="hint">This match opens on {formatDay(opens)}. You can play it early if you both want to.</p>
-        : canReady ? <><ActionButton action={sayReady.bind(null, m.id)} className="btn">I&apos;m ready to play</ActionButton><p className="hint">This tells {rival}.{!friendly && " If the day ends and only one of you said it, that player gets the win."}</p></>
-        : m.dueAt && hasAccount && <p className="hint">It&apos;s too late to say you&apos;re ready. That closes 2 hours before the deadline.</p>}
+        : canReady ? <><ActionButton action={sayReady.bind(null, m.id)} className="btn">I&apos;m ready to play</ActionButton><p className="hint">This tells {rival}.{!friendly && " If time runs out and only one of you said it, that player gets the win."}</p></>
+        : m.dueAt && hasAccount && <p className="hint">It&apos;s too late to say you&apos;re ready. That closes {m.stage === "flag" ? "15 minutes" : "2 hours"} before the deadline.</p>}
       <div className="opens">
       {m.dueAt && hasAccount && <details><summary>{mine?.offerAt && mine.offerAt > now ? `You suggested ${formatWhen(mine.offerAt)}` : "Suggest a time"}</summary>
         <ActionForm action={offerTime.bind(null, m.id)} submit={`Send to ${rival}`} tone="btn small"><Field label="Day and time"><input {...limits} defaultValue={toLocalInput(mine?.offerAt ?? null)} /></Field></ActionForm></details>}

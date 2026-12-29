@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { deadline, endOfDay, lastDay, verdict } from "../lib/days.ts";
+import { byWhen, deadline, endOfDay, flagAwake, inHours, lastDay, verdict } from "../lib/days.ts";
 
 const at = (s: string) => new Date(s + "Z"), iso = (d: Date) => d.toISOString().slice(0, 16);
 
@@ -32,4 +32,14 @@ test("what happens when nobody played", () => {
   assert.equal(verdict({ ...m, homeReady: true, reports: 1 }), "ask");
   assert.equal(verdict({ ...m, homeReady: true, accounts: false }), "ask");
   assert.equal(verdict({ ...m, homeReady: true, live: true }), "ask");
+});
+
+test("the flag: three hours, and nothing starts at night", () => {
+  const at = (t: string) => new Date(`2026-12-30T${t}:00Z`);
+  assert.deepEqual(["00:30", "07:59", "08:00", "20:59", "21:00", "23:00"].map((t) => flagAwake({ flagFrom: 8, flagTo: 21 }, at(t))), [false, false, true, true, false, false]);
+  assert.deepEqual(["17:00", "18:00", "23:00", "01:00", "02:00"].map((t) => flagAwake({ flagFrom: 18, flagTo: 2 }, at(t))), [false, true, true, true, false]);
+  assert.ok(flagAwake({ flagFrom: 0, flagTo: 24 }, at("03:00")));
+  assert.equal(byWhen(inHours(3, at("18:30")), at("18:30")), "21:30 GMT");
+  assert.equal(byWhen(at("09:15"), new Date("2026-12-29T22:00:00Z")), "Wed 30 Dec, 09:15 GMT");
+  assert.equal(byWhen(new Date("2026-12-31T00:00:00Z"), at("10:00")), "the end of Wed 30 Dec");
 });

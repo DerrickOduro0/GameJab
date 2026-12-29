@@ -1,4 +1,5 @@
 import { sql } from "drizzle-orm";
+import type { Rules } from "../rules";
 import type { Look } from "../look";
 import { KNOCKOUT, type Format } from "../league";
 import { boolean, check, customType, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text, timestamp, uniqueIndex, type AnyPgColumn } from "drizzle-orm/pg-core";
@@ -27,6 +28,9 @@ export const users = pgTable("users", {
   socialAlerts: boolean("social_alerts").notNull().default(true), // phone alerts for replies and comments
   flagAlerts: boolean("flag_alerts").notNull().default(false), // told when the flag changes hands
   cupAlerts: boolean("cup_alerts").notNull().default(false), // told when sign-ups open for a new cup
+  freeUntil: when("free_until"), // on the "free to play now" list until then
+  buzzedAt: when("buzzed_at"), // when their phone last got an alert for the community chat
+  cupBuzzedAt: when("cup_buzzed_at"), // and for a cup or match chat
   mutedUntil: when("muted_until"), // can still play, but not write
   bannedUntil: when("banned_until"),
   banReason: text("ban_reason").notNull().default(""),
@@ -105,7 +109,7 @@ export const matches = pgTable("matches", {
   playAt: when("play_at"),
   streamUrl: text("stream_url").notNull().default(""),
   remindedAt: when("reminded_at"), // when players were told it starts soon
-  dueAt: when("due_at"), // midnight at the end of the last day to play it
+  dueAt: when("due_at"), // midnight at the end of the last day to play it, or a set hour for the flag
   warnedAt: when("warned_at"), // when players got the last warning before that
   chasedAt: when("chased_at"), // when organisers were asked to decide it
   extended: boolean("extended").notNull().default(false), // given one extra day
@@ -210,6 +214,7 @@ export const settings = pgTable("settings", {
   tiktokUrl: text("tiktok_url").notNull().default(""),
   whatsappUrl: text("whatsapp_url").notNull().default(""),
   blockedWords: text("blocked_words").notNull().default(""),
+  rules: jsonb("rules").$type<Partial<Rules> & { resetAt?: number }>().notNull().default({}), // only what the organiser changed; lib/rules.ts has the rest
 }, (t) => [check("settings_one_row", sql`${t.id} = 1`)]);
 
 export const posts = pgTable("posts", {
