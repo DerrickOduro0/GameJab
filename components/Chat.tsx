@@ -12,8 +12,8 @@ import { Avatar } from "./Avatar";
 import Sticker from "./Sticker";
 
 type Mine = { id: number; name: string; look: Look | null };
-type Waiting = { key: number; text: string; sticker: StickerKey | null; quote: Msg["quote"]; error?: string };
-const ICON = { send: "M3 4l18 8-18 8 3-8zM6 12h8", face: "M12 3a9 9 0 1 0 9 9h-5a4 4 0 0 1-4-4zM14 3.300V8a2 2 0 0 0 2 2h4.700zM8.500 10.500v1M15.500 13.500c-1 2-5 2.500-7 .5", x: "M6 6l12 12M18 6L6 18", dots: "M5 12h.01M12 12h.01M19 12h.01", down: "M12 5v14M6 13l6 6 6-6" };
+type Waiting = { key: number; text: string; sticker: StickerKey | null; quote: Msg["quote"]; error?: string; sent?: number };
+const ICON = { send: "M3 4l18 8-18 8 3-8zM6 12h8", face: "M12 3a9 9 0 1 0 9 9h-5a4 4 0 0 1-4-4zM14 3.300V8a2 2 0 0 0 2 2h4.700zM8.500 10.500v1M15.500 13.500c-1 2-5 2.500-7 .5", x: "M6 6l12 12M18 6L6 18", dots: "M5 12h.01M12 12h.01M19 12h.01", back: "M15 5l-7 7 7 7", down: "M12 5v14M6 13l6 6 6-6" };
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>;
 const Names = ({ text }: { text: string }) => <>{text.split(/((?<![\w.-])@[a-z0-9_.-]{3,30})/i).map((t, i) => (i % 2 ? <b key={i} className="at">{t}</b> : t))}</>;
 const swap = (list: Reacted, pick: Reaction): Reacted => {
@@ -22,14 +22,14 @@ const swap = (list: Reacted, pick: Reaction): Reacted => {
   return rest.some((r) => r.kind === pick) ? rest.map((r) => (r.kind === pick ? { ...r, n: r.n + 1, mine: true } : r)) : [...rest, { kind: pick, n: 1, mine: true }];
 };
 
-export default function Chat({ room, first, readTo, me, staff, path, empty, zone, inline }: { inline: boolean; room: Room; first: RoomData; readTo: number; me: Mine | null; staff: boolean; path: string; empty: string; zone: string }) {
+export default function Chat({ room, first, readTo, me, staff, path, empty, zone, inline, title }: { title: string; inline: boolean; room: Room; first: RoomData; readTo: number; me: Mine | null; staff: boolean; path: string; empty: string; zone: string }) {
   const [data, setData] = useState(first);
   const [waiting, setWaiting] = useState<Waiting[]>([]);
   const [quote, setQuote] = useState<Msg | null>(null), [open, setOpen] = useState<Msg | null>(null), [why, setWhy] = useState(false), [note, setNote] = useState("");
   const [tray, setTray] = useState(false), [text, setText] = useState(""), [below, setBelow] = useState(0), [typing, setTyping] = useState(false);
   const frame = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), input = useRef<HTMLTextAreaElement>(null), sheet = useRef<HTMLDialogElement>(null);
   const now = useRef(data), bottom = useRef(true), hold = useRef<ReturnType<typeof setTimeout>>(undefined), opened = useRef(0), keep = useRef<number | null>(null), key = useRef(0), read = useRef(readTo);
-  now.current = data;
+  const commit = useCallback((next: RoomData) => { now.current = next; setData(next); }, []);
   // Where they stopped reading, fixed for this visit.
   const [line] = useState(() => (readTo ? first.msgs.find((m) => m.id > readTo && m.by !== me?.id)?.id : undefined));
   const clock = useMemo(() => new Intl.DateTimeFormat("en-GB", { timeZone: zone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), [zone]);
@@ -46,19 +46,21 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
   }, [me, room]);
 
   // Asks for anything new. The latest messages replace the ones here, and older ones stay.
-  const load = useCallback(async (done?: number) => {
+  // Two answers can arrive out of order, so one that's older than what is showing is thrown away.
+  const load = useCallback(async () => {
     const r = await fetch(`/api/rooms/${room}?v=${now.current.v}`, { cache: "no-store" }).catch(() => null);
     if (r?.status === 200) {
       const fresh: RoomData = await r.json();
-      const old = now.current, from = fresh.msgs[0]?.id ?? Infinity, last = old.msgs.at(-1)?.id ?? 0;
+      const old = now.current;
+      if (fresh.v < old.v) return true;
+      const from = fresh.msgs[0]?.id ?? Infinity, last = old.msgs.at(-1)?.id ?? 0;
       const added = fresh.msgs.filter((m) => m.id > last && m.by !== me?.id).length;
       const kept = fresh.more ? old.msgs.filter((m) => m.id < from) : [];
-      setData({ ...fresh, msgs: [...kept, ...fresh.msgs], people: { ...old.people, ...fresh.people }, more: kept.length ? old.more : fresh.more });
+      commit({ ...fresh, msgs: [...kept, ...fresh.msgs], people: { ...old.people, ...fresh.people }, more: kept.length ? old.more : fresh.more });
       if (!bottom.current && added) setBelow((n) => n + added);
     }
-    if (done !== undefined) setWaiting((w) => w.filter((x) => x.key !== done));
     return r !== null;
-  }, [room, me?.id]);
+  }, [room, me?.id, commit]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>, active = Date.now(), off = false;
@@ -95,8 +97,7 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
     const page: RoomData = await r.json();
     keep.current = list.current!.scrollHeight - list.current!.scrollTop;
     const next = { ...now.current, msgs: [...page.msgs, ...now.current.msgs.filter((m) => m.id >= start)], people: { ...page.people, ...now.current.people }, more: page.more };
-    now.current = next;
-    setData(next);
+    commit(next);
     return true;
   }
 
@@ -110,40 +111,51 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
     window.addEventListener("hashchange", again);
     return () => window.removeEventListener("hashchange", again);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // A sent message stays on screen until the real one takes its place.
+  useEffect(() => { setWaiting((w) => (w.some((x) => x.sent && data.msgs.some((m) => m.id === x.sent)) ? w.filter((x) => !x.sent || !data.msgs.some((m) => m.id === x.sent)) : w)); }, [data]);
+  const unsent = waiting.filter((w) => !w.sent || !data.msgs.some((m) => m.id === w.sent));
   useLayoutEffect(() => {
     if (keep.current !== null) { list.current!.scrollTop = list.current!.scrollHeight - keep.current; keep.current = null; }
     else if (bottom.current) down();
     markSeen();
   }, [data, waiting, down, markSeen]);
 
-  // The chat fills the screen between the tabs and the menu. While the phone's keyboard is up, it takes the whole screen.
+  // The chat fills the screen between the tabs and the menu. On a phone it takes the whole screen while someone is
+  // typing, and stays exactly as tall as the part the keyboard leaves free. It never guesses whether the keyboard is up.
   useEffect(() => {
-    const view = window.visualViewport!;
+    const view = window.visualViewport;
+    let frameId = 0;
     const fit = () => {
-      const e = frame.current;
-      if (!e) return;
-      const keyboard = matchMedia("(pointer: coarse)").matches && document.activeElement === input.current && view.height < window.innerHeight - 120;
-      setTyping(keyboard);
-      if (keyboard) { e.style.height = `${view.height}px`; e.style.top = `${view.offsetTop}px`; }
-      else {
-        e.style.top = "";
-        if (inline) { e.style.height = ""; return; }
-        const nav = document.querySelector<HTMLElement>(".nav"), foot = nav && getComputedStyle(nav).position === "fixed" ? nav.offsetHeight : 0;
-        e.style.height = `${Math.max(320, window.innerHeight - (e.getBoundingClientRect().top + window.scrollY) - foot)}px`;
-      }
-      if (bottom.current) down();
+      cancelAnimationFrame(frameId);
+      frameId = requestAnimationFrame(() => {
+        const e = frame.current;
+        if (!e) return;
+        if (typing) { e.style.height = `${view?.height ?? window.innerHeight}px`; e.style.top = `${view?.offsetTop ?? 0}px`; }
+        else {
+          e.style.top = "";
+          const nav = document.querySelector<HTMLElement>(".nav"), foot = nav && getComputedStyle(nav).position === "fixed" ? nav.offsetHeight : 0;
+          e.style.height = inline ? "" : `${Math.max(280, window.innerHeight - (e.getBoundingClientRect().top + window.scrollY) - foot)}px`;
+        }
+        if (bottom.current) down();
+      });
     };
     fit();
-    view.addEventListener("resize", fit); view.addEventListener("scroll", fit); window.addEventListener("resize", fit);
-    return () => { view.removeEventListener("resize", fit); view.removeEventListener("scroll", fit); window.removeEventListener("resize", fit); };
-  }, [down, inline]);
+    document.documentElement.classList.toggle("chat-typing", typing);
+    view?.addEventListener("resize", fit); view?.addEventListener("scroll", fit); window.addEventListener("resize", fit);
+    return () => { cancelAnimationFrame(frameId); document.documentElement.classList.remove("chat-typing"); view?.removeEventListener("resize", fit); view?.removeEventListener("scroll", fit); window.removeEventListener("resize", fit); };
+  }, [down, inline, typing]);
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const enter = () => { clearTimeout(leaving.current); setTray(false); if (matchMedia("(pointer: coarse)").matches) setTyping(true); };
+  // A short wait, so moving between the box and its buttons doesn't make the screen jump.
+  const leave = () => { clearTimeout(leaving.current); leaving.current = setTimeout(() => { if (document.activeElement !== input.current) setTyping(false); }, 180); };
+  const stay = { onPointerDown: (e: PointerEvent) => e.preventDefault(), onMouseDown: (e: MouseEvent) => e.preventDefault() }; // keeps the keyboard up
 
   async function send(what: { text: string; sticker: StickerKey | null }, q: Msg["quote"], old?: number) {
     const k = old ?? ++key.current;
     bottom.current = true; setBelow(0);
     setWaiting((w) => (old ? w.map((x) => (x.key === old ? { ...x, error: undefined } : x)) : [...w, { key: k, ...what, quote: q }]));
     const r = await say(room, { text: what.text, sticker: what.sticker ?? undefined, quote: q?.id }).catch(() => ({ ok: false as const, message: "No connection." }));
-    if (r?.ok) await load(k); else setWaiting((w) => w.map((x) => (x.key === k ? { ...x, error: r?.message ?? "It didn't send." } : x)));
+    if (r?.ok) { setWaiting((w) => w.map((x) => (x.key === k ? { ...x, sent: r.id } : x))); await load(); } else setWaiting((w) => w.map((x) => (x.key === k ? { ...x, error: r?.message ?? "It didn't send." } : x)));
   }
   const asQuote = (m: Msg | null): Msg["quote"] => m && { id: m.id, by: data.people[m.by ?? 0]?.name ?? null, text: isSticker(m.sticker) ? `Sticker: ${STICKERS[m.sticker]}` : m.text.slice(0, 90) };
   function submit() {
@@ -165,7 +177,7 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
   const act = (m: Msg, pick: Reaction) => {
     shut();
     if (!me) return location.assign(`/login?next=${encodeURIComponent(path)}`);
-    setData((d) => ({ ...d, msgs: d.msgs.map((x) => (x.id === m.id ? { ...x, reactions: swap(x.reactions, pick) } : x)) }));
+    commit({ ...now.current, msgs: now.current.msgs.map((x) => (x.id === m.id ? { ...x, reactions: swap(x.reactions, pick) } : x)) });
     react("comment", m.id, pick, path).then(() => load());
   };
   const then = async (run: Promise<{ ok: boolean; message: string } | null>) => { const r = await run; if (r?.ok) { shut(); load(); } else setNote(r?.message ?? "That didn't work."); return r; };
@@ -182,6 +194,7 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
   let day = "", by: number | null | undefined, last = 0;
   return (
     <div className={`room${inline ? " inline-room" : ""}${typing ? " typing" : ""}`} ref={frame}>
+      {typing && <div className="typing-bar"><button type="button" onClick={() => { input.current?.blur(); setTyping(false); }}><Icon d={ICON.back} />{title}</button></div>}
       <div className="log-list" ref={list} role="log" aria-label="Messages" tabIndex={0} onScroll={(e) => {
         const t = e.currentTarget;
         bottom.current = t.scrollHeight - t.scrollTop - t.clientHeight < 60;
@@ -210,20 +223,20 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
             </Fragment>
           );
         })}
-        {waiting.map((w) => <div key={`w${w.key}`} className="msg-row mine"><div className="stack"><div className={`bubble${w.sticker ? " bare" : ""}${w.error ? " failed" : " sending"}`}>{bubble(w, w.error ? "" : "Sending…")}</div>
+        {unsent.map((w) => <div key={`w${w.key}`} className="msg-row mine"><div className="stack"><div className={`bubble${w.sticker ? " bare" : ""}${w.error ? " failed" : " sending"}`}>{bubble(w, w.error ? "" : "Sending…")}</div>
           {w.error && <p className="oops" role="alert">{w.error} <button type="button" onClick={() => send(w, w.quote, w.key)}>Try again</button> <button type="button" onClick={() => { if (!text) setText(w.text); setWaiting((a) => a.filter((x) => x.key !== w.key)); }}>{w.text ? "Edit" : "Remove"}</button></p>}</div></div>)}
       </div>
 
       {below > 0 && <button type="button" className="newer" onClick={() => { setBelow(0); down(true); }}><Icon d={ICON.down} />{below} new</button>}
 
       {me ? <form className="say" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        {offers.length > 0 && <ul className="offers">{offers.map((n) => <li key={n}><button type="button" onClick={() => { setText(text.replace(/@[a-z0-9_.-]*$/i, `@${n} `)); input.current?.focus(); }}>@{n}</button></li>)}</ul>}
-        {quote && <div className="answering"><span><b>{data.people[quote.by ?? 0]?.name ?? "Deleted player"}</b><small>{asQuote(quote)!.text}</small></span><button type="button" aria-label="Stop replying" onClick={() => setQuote(null)}><Icon d={ICON.x} /></button></div>}
+        {offers.length > 0 && <ul className="offers">{offers.map((n) => <li key={n}><button type="button" {...stay} onClick={() => { setText(text.replace(/@[a-z0-9_.-]*$/i, `@${n} `)); input.current?.focus(); }}>@{n}</button></li>)}</ul>}
+        {quote && <div className="answering"><span><b>{data.people[quote.by ?? 0]?.name ?? "Deleted player"}</b><small>{asQuote(quote)!.text}</small></span><button type="button" aria-label="Stop replying" {...stay} onClick={() => setQuote(null)}><Icon d={ICON.x} /></button></div>}
         <div className="line">
           <button type="button" className="tool" aria-label="Stickers" aria-expanded={tray} onClick={() => { setTray(!tray); input.current?.blur(); }}><Icon d={ICON.face} /></button>
-          <textarea ref={input} rows={1} value={text} maxLength={2000} placeholder="Message" aria-label="Message" enterKeyHint="send" onFocus={() => { setTray(false); window.visualViewport?.dispatchEvent(new Event("resize")); }} onBlur={() => window.visualViewport?.dispatchEvent(new Event("resize"))}
+          <textarea ref={input} rows={1} value={text} maxLength={2000} placeholder="Message" aria-label="Message" enterKeyHint="send" onFocus={enter} onBlur={leave}
             onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
-          <button type="submit" className="tool send" aria-label="Send" disabled={!text.trim()} onPointerDown={(e) => e.preventDefault()}><Icon d={ICON.send} /></button>
+          <button type="submit" className="tool send" aria-label="Send" disabled={!text.trim()} {...stay}><Icon d={ICON.send} /></button>
         </div>
         {tray && <ul className="tray" aria-label="Stickers">{(Object.keys(STICKERS) as StickerKey[]).map((k) => <li key={k}><button type="button" title={STICKERS[k]} onClick={() => { setTray(false); send({ text: "", sticker: k }, asQuote(quote)); setQuote(null); }}><Sticker name={k} size={62} /></button></li>)}</ul>}
       </form> : <div className="say"><Link className="btn" href={`/login?next=${encodeURIComponent(path)}`}>Sign in to chat</Link></div>}

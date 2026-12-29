@@ -60,7 +60,7 @@ export default async function Page(props: Props) {
         {chat && <LiveChat id={chat} ready={chatReady()} />}
         <div className="acts">{runsCups(await getMe()) && <Link className="btn small" href={m.stage === "flag" ? "/organiser/flag" : `/organiser/cups/${view.cup.id}?tab=results&match=${m.id}#m${m.id}`}>{m.state === "done" ? "Change the result" : "Enter the result"}</Link>}{stream && <a className="btn small line" href={stream} target="_blank" rel="noopener">Open on YouTube</a>}{own && !youtubeId(own.url) && <a className="btn small" href={own.url} target="_blank" rel="noopener">Watch {own.by} live on TikTok</a>}<Share title={`${name(m, "home")} v ${name(m, "away")}`} /></div>
       </div></section>
-      <section className="band"><div className="in slim"><MatchPlan m={m} days={view.cup.roundDays} /><ScorePanel m={m} /><h2 className="gap">Match chat</h2><Room inline room={`match-${m.id}`} path={`/matches/${m.id}`} empty="No messages yet. Agree a time or say good luck." /></div></section>
+      <section className="band"><div className="in slim"><MatchPlan m={m} days={view.cup.roundDays} /><ScorePanel m={m} /><h2 className="gap">Match chat</h2><Room inline title="Match chat" room={`match-${m.id}`} path={`/matches/${m.id}`} empty="No messages yet. Agree a time or say good luck." /></div></section>
     </>
   );
 }

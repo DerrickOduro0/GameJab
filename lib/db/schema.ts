@@ -26,6 +26,7 @@ export const users = pgTable("users", {
   phone: text("phone").notNull().default(""), // private: the player and the organiser only
   socialAlerts: boolean("social_alerts").notNull().default(true), // phone alerts for replies and comments
   flagAlerts: boolean("flag_alerts").notNull().default(false), // told when the flag changes hands
+  cupAlerts: boolean("cup_alerts").notNull().default(false), // told when sign-ups open for a new cup
   mutedUntil: when("muted_until"), // can still play, but not write
   bannedUntil: when("banned_until"),
   banReason: text("ban_reason").notNull().default(""),

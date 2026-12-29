@@ -7,7 +7,7 @@ import { OWN, ownMatch } from "@/lib/own";
 import { requireCupStaff, requireOrganiser } from "@/lib/auth";
 import { buildBracket, type Result } from "@/lib/cup";
 import { getDb, type Tx } from "@/lib/db";
-import { cups, entries, matches, settings, videos, styles } from "@/lib/db/schema";
+import { cups, entries, matches, settings, videos, styles, users } from "@/lib/db/schema";
 import { cupForm, formatForm, done, fail, fields, firstError, localTime, registerForm, scoreForm, settingsForm, streamLink, videoForm, type FormState } from "@/lib/forms";
 import { deadline, endOfDay, lastDay } from "@/lib/days";
 import { formatDay, formatWhen, fromLocalInput } from "@/lib/format";
@@ -97,10 +97,16 @@ export async function updateCup(id: number, _: FormState, data: FormData): Promi
 
 export async function setSignups(id: number, open: boolean): Promise<FormState> {
   await requireCupStaff();
-  const changed = await (await getDb()).update(cups).set({ status: open ? "open" : "closed" })
-    .where(and(eq(cups.id, id), inArray(cups.status, open ? ["draft", "closed"] : ["open"]))).returning({ id: cups.id });
+  const changed = await (await getDb()).transaction(async (tx) => {
+    const cup = await lockCup(tx, id);
+    if (!cup || !(open ? ["draft", "closed"] : ["open"]).includes(cup.status)) return false;
+    await tx.update(cups).set({ status: open ? "open" : "closed" }).where(eq(cups.id, id));
+    // The first time it opens, tell everyone who asked to hear about new cups.
+    if (open && cup.status === "draft" && !cup.sample) await notify(tx, (await tx.select({ id: users.id }).from(users).where(eq(users.cupAlerts, true))).map((u) => u.id), `Sign-ups are open for ${cup.name}. ${cup.capacity} places.`, `/cups/${cup.slug}`);
+    return true;
+  });
   refresh();
-  return changed.length ? done(open ? "Sign-ups are open." : "Sign-ups are closed.") : fail("This cup has already moved on. Reload the page.");
+  return changed ? done(open ? "Sign-ups are open." : "Sign-ups are closed.") : fail("This cup has already moved on. Reload the page.");
 }
 
 export async function deleteCup(id: number): Promise<FormState> {

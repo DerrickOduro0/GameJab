@@ -1,8 +1,11 @@
 import Link from "next/link";
+import { and, eq, ne } from "drizzle-orm";
+import ChatPeek from "@/components/ChatPeek";
 import CupCard from "@/components/CupCard";
+import NextCup from "@/components/NextCup";
 import { FlagArt } from "@/components/Flag";
 import Highlights from "@/components/Highlights";
-import { LiveRefresh } from "@/components/Live";
+import { Countdown, LiveRefresh } from "@/components/Live";
 import { MatchRow } from "@/components/Match";
 import OnAir from "@/components/OnAir";
 import PostCard from "@/components/PostCard";
@@ -11,6 +14,10 @@ import { TopPlayers } from "@/components/Table";
 import Todo from "@/components/Todo";
 import { FlagBoard, Scoreboard, spotlight } from "@/components/Watch";
 import { getMe } from "@/lib/auth";
+import { getDb } from "@/lib/db";
+import { entries } from "@/lib/db/schema";
+import { formatWhen } from "@/lib/format";
+import { isOverdue } from "@/lib/status";
 import { listPosts } from "@/lib/community";
 import { defended, getBout, getHolder, heldFor } from "@/lib/flag";
 import { explain } from "@/lib/league";
@@ -36,11 +43,23 @@ export default async function Home() {
   const steps = (me ? await nextSteps(me) : []).filter((s) => s.urgent || s.href !== `/matches/${bout?.match.id}`); // the panel already has the flag match
   const mine = holder !== null && me?.username === holder.username;
   const playing = me && bout && [bout.holder, bout.challenger].some((p) => p.username === me.username);
-  const top = !holder && view ? spotlight(view)?.id : null; // the match already in the panel at the top
-  const list = cups.filter((c) => holder || c.cup.id !== view?.cup.id).sort((a, b) => ORDER[a.cup.status] - ORDER[b.cup.status]);
+  // The main thing: a cup to join, or else the flag, or else the cup being played.
+  const open = cups.filter((c) => c.cup.status === "open" && c.players < c.cup.capacity).sort((a, b) => Number(a.cup.sample) - Number(b.cup.sample));
+  const joined = me && open.length ? new Set((await (await getDb()).select({ id: entries.cupId }).from(entries).where(and(eq(entries.userId, me.id), ne(entries.status, "declined")))).map((e) => e.id)) : new Set<number>();
+  const joining = open.find((c) => !joined.has(c.cup.id)), left = joining ? joining.cup.capacity - joining.players : 0;
+  const running = view && view.cup.status !== "finished" ? view : null;
+  const main = joining ? joining.cup.id : holder ? null : view?.cup.id;
+  const busy = cups.some((c) => ["open", "closed", "live"].includes(c.cup.status));
+  const top = !joining && !holder && view ? spotlight(view)?.id : null; // the match already in the panel at the top
+  const list = cups.filter((c) => c.cup.id !== main).sort((a, b) => ORDER[a.cup.status] - ORDER[b.cup.status]);
   const shown = (list.some((c) => c.cup.status !== "finished") ? list.filter((c) => c.cup.status !== "finished") : list).slice(0, 3);
   const games = scores.filter((s) => s.match.id !== top);
   const next = games.filter((s) => s.match.state !== "done").slice(0, 3), past = games.filter((s) => s.match.state === "done").slice(0, 6 - next.length);
+  const talking = <section className="band"><div className="in lane">
+        <Head title="From the community" href="/community/posts" all="All posts" />
+        <ChatPeek />
+        {talk.posts.length ? talk.posts.map((p) => <PostCard key={p.id} post={p} />) : <div className="card"><h3>Start the conversation</h3><p>Share a tactic, ask for squad help or find someone to play.</p><Link className="btn" href="/community/new">Write the first post</Link></div>}
+      </div></section>;
   return (
     <>
       <LiveRefresh seconds={view?.cup.status === "live" || bout ? 15 : 60} />
@@ -49,25 +68,34 @@ export default async function Home() {
       <section className="hero">
         <Stadium />
         <div className="in">
-          {holder ? <div>
+          {joining ? <div>
+            <h1>{joining.cup.name}</h1>
+            <p>{joining.cup.about || explain(joining.cup.format, joining.cup.capacity)}{joining.cup.prize && ` Prize: ${joining.cup.prize}.`}</p>
+            <div className="places"><div className="fill"><i style={{ width: `${(joining.players / joining.cup.capacity) * 100}%` }} /></div><b>{left} {left === 1 ? "place" : "places"} left</b></div>
+            <div className="acts"><Link className="btn" href={`/cups/${joining.cup.slug}#enter`}>Join the cup</Link>{!me && <Link className="btn ghost" href="/login?next=/">Sign in</Link>}{joining.cup.sample && <span className="tag">Sample data</span>}</div>
+          </div> : holder ? <div>
             <h1><FlagArt size={48} />{mine ? "You hold the flag" : `${holder.name} holds the flag`}</h1>
             <p>Held for {heldFor(holder.since)}, with {defended(holder.defences)}. {mine ? "Keep winning to keep it." : "Beat them and it's yours."}</p>
             <div className="acts">{playing ? <Link className="btn" href={`/matches/${bout!.match.id}`}>Open your flag match</Link> : <Link className="btn" href="/flag">{mine ? "See who's in line" : "Challenge for the flag"}</Link>}{!me && <Link className="btn ghost" href="/signup">Join the community</Link>}</div>
+          </div> : running ? <div>
+            <h1>{running.cup.name}</h1>
+            <p>{running.cup.about || explain(running.cup.format, Math.max(2, running.players.length))}</p>
+            <div className="acts"><Link className="btn" href={`/cups/${running.cup.slug}`}>Follow it</Link>{!me && <Link className="btn ghost" href="/signup">Join the community</Link>}{running.cup.sample && <span className="tag">Sample data</span>}</div>
           </div> : <div>
-            <h1>{view?.cup.name ?? "eFootball Mobile cups"}</h1>
-            <p>{view ? view.cup.about || explain(view.cup.format, view.cup.status === "open" ? view.cup.capacity : Math.max(2, view.players.length)) : "Cups and leagues for eFootball Mobile, played by the community."}</p>
-            <div className="acts">
-              {view && <Link className="btn" href={`/cups/${view.cup.slug}${view.cup.status === "open" ? "#enter" : ""}`}>{view.cup.status === "open" ? "Enter" : view.cup.status === "finished" ? "See how it went" : "Follow it"}</Link>}
-              {!me && <Link className={view ? "btn ghost" : "btn"} href="/signup">Join the community</Link>}
-              {view?.cup.sample && <span className="tag">Sample data</span>}
-            </div>
+            <h1>The next cup is coming</h1>
+            <p>Cups and leagues for eFootball Mobile, played by the community. Be there when the next one opens.</p>
+            <div className="acts"><NextCup />{!me && <Link className="btn ghost" href="/community">See the chat</Link>}</div>
           </div>}
-          {holder ? <FlagBoard holder={holder} bout={bout} mine={!!playing} /> : view && <Scoreboard view={view} />}
+          {joining ? <div className="board"><strong>{joining.players} <small>of {joining.cup.capacity} in</small></strong>{joining.cup.startsAt && !isOverdue(joining.cup) ? <><Countdown to={joining.cup.startsAt.toISOString()} /><p>{formatWhen(joining.cup.startsAt)}</p></> : <p className="count-late">{joining.cup.startsAt ? "New date coming soon" : "When enough players are in"}</p>}</div>
+            : holder ? <FlagBoard holder={holder} bout={bout} mine={!!playing} /> : view && <Scoreboard view={view} />}
         </div>
       </section>
       {!me && <section className="band"><div className="in"><h2>How it works</h2><ol className="steps">{HOW.map(([t, d, icon]) => <li key={t}><svg viewBox="0 0 24 24" aria-hidden><path d={icon} fillRule="evenodd" /></svg><div><h3>{t}</h3><p>{d}</p></div></li>)}</ol></div></section>}
 
-      {shown.length > 0 && <section className="band"><div className="in"><Head title={holder ? "Cups and leagues" : "More cups and leagues"} href="/cups" all="See all" />
+      {joining && holder && <section className="band"><div className="in"><Link className="card flagstrip" href="/flag"><FlagArt size={44} /><span><b>{mine ? "You hold the flag" : `${holder.name} holds the flag`}</b><small>Held for {heldFor(holder.since)}, with {defended(holder.defences)}</small></span><i>{mine ? "See the line" : "Challenge"}</i></Link></div></section>}
+      {!busy && holder && <section className="band"><div className="in"><div className="card nextcup"><h3>No cup is open right now</h3><div className="acts"><NextCup className="btn small" /></div></div></div></section>}
+      {!busy && talking}
+      {shown.length > 0 && <section className="band"><div className="in"><Head title={main ? "More cups and leagues" : "Cups and leagues"} href="/cups" all="See all" />
         <ul className="cups">{shown.map((c) => <CupCard key={c.cup.id} {...c} href={`/cups/${c.cup.slug}`} />)}</ul></div></section>}
       {(next.length + past.length > 0 || board.table.length > 0) && <section className="band"><div className={board.table.length && next.length + past.length ? "in hub" : "in"}>
         {next.length + past.length > 0 && <div>
@@ -76,10 +104,7 @@ export default async function Home() {
         </div>}
         {board.table.length > 0 && <aside><div><Head title="Top players" href="/leaderboard" all="Rankings" /><TopPlayers rows={board.table} /></div></aside>}
       </div></section>}
-      <section className="band"><div className="in lane">
-        <Head title="From the community" href="/community/posts" all="All posts" />
-        {talk.posts.length ? talk.posts.map((p) => <PostCard key={p.id} post={p} />) : <div className="card"><h3>Start the conversation</h3><p>Share a tactic, ask for squad help or find someone to play.</p><Link className="btn" href="/community/new">Write the first post</Link></div>}
-      </div></section>
+      {busy && talking}
       {videos.length > 0 && <section className="band"><div className="in"><Head title="Highlights" href="/watch#highlights" all="All highlights" /><Highlights videos={videos} /></div></section>}
     </>
   );

@@ -31,6 +31,13 @@ export async function removeDevice(endpoint: string): Promise<FormState> {
   return done("Alerts are off on this device.");
 }
 
+export async function setCupAlerts(on: boolean): Promise<FormState> {
+  const me = await requireUser("/");
+  await (await getDb()).update(users).set({ cupAlerts: Boolean(on) }).where(eq(users.id, me.id));
+  revalidatePath("/", "layout");
+  return done("");
+}
+
 export async function setSocialAlerts(on: boolean): Promise<FormState> {
   const me = await requireUser();
   await (await getDb()).update(users).set({ socialAlerts: Boolean(on) }).where(eq(users.id, me.id));

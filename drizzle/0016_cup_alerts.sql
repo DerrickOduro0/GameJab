@@ -1,0 +1,1 @@
+ALTER TABLE "users" ADD COLUMN "cup_alerts" boolean DEFAULT false NOT NULL;
