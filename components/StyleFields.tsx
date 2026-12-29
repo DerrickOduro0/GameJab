@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { drawProblem, explain, matchCount, type Format, type Kind } from "@/lib/league";
 import { Field } from "./ui";
 
@@ -20,8 +20,9 @@ const Pick = ({ name, label, value, set, options, hint }: { name: string; label:
   <Field label={label} hint={hint}><select name={name} value={value} onChange={(e) => set(e.target.value)}>{options.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></Field>;
 const nums = (list: number[], text: (n: number) => string = String): [number, string][] => list.map((n) => [n, text(n)]);
 
-export default function StyleFields({ sizes, capacity, format, rules: saved, styleName }: { sizes: number[]; capacity: number; format: Format; rules?: string; styleName: string }) {
+export default function StyleFields({ sizes, capacity, format, rules: saved, styleName, children, extra }: { children: ReactNode; extra: ReactNode; sizes: number[]; capacity: number; format: Format; rules?: string; styleName: string }) {
   const [kind, setKind] = useState<Kind>(format.kind);
+  const [more, setMore] = useState(false);
   const [size, setSize] = useState(capacity);
   const [f, setF] = useState({ legs: format.legs, groups: format.kind === "groups" || format.kind === "groups_knockout" ? format.groups : 4, groupThrough: format.kind === "groups_knockout" ? format.through : 2, tableThrough: format.kind === "swiss" ? format.through : 8, games: format.games || 5, win: format.win, draw: format.draw, loss: format.loss, tie: format.tie, misses: format.misses });
   const [rules, setRules] = useState<string | null>(saved ?? null); // null until someone edits them, so they follow the style
@@ -41,14 +42,16 @@ export default function StyleFields({ sizes, capacity, format, rules: saved, sty
       {kind === "swiss" && <Pick name="tableThrough" label="Go through to the knockout" value={f.tableThrough} set={n("tableThrough")} options={nums([2, 4, 6, 8, 12, 16, 24, 32], (x) => `Top ${x}`)} />}
       {(kind === "league" || inGroups) && <Pick name="legs" label="Play each other" value={f.legs} set={(v) => setF({ ...f, legs: v === "2" ? 2 : 1 })} options={[[1, "Once"], [2, "Twice, home and away"]]} />}
       <p className={problem ? "explain bad" : "explain"} role="status">{problem ?? `${explain(full, size)} That's ${total} ${total === 1 ? "match" : "matches"} if it fills up.`}</p>
-      {table && <details className="more-style"><summary>Points and other rules</summary><div className="grid2">
-        <div className="three">{(["win", "draw", "loss"] as const).map((k) => <Field key={k} label={{ win: "Win", draw: "Draw", loss: "Loss" }[k]}><input name={k} type="number" min={0} max={10} inputMode="numeric" required value={f[k]} onChange={(e) => n(k)(e.target.value)} /></Field>)}</div>
+      {children}
+      <details className="more-style" open={more} onToggle={(e) => setMore(e.currentTarget.open)} onInvalidCapture={() => setMore(true)}><summary>More options: {table && "points, "}rules, prize, stream</summary><div className="grid2">
+        {table && <><div className="three">{(["win", "draw", "loss"] as const).map((k) => <Field key={k} label={{ win: "Win", draw: "Draw", loss: "Loss" }[k]}><input name={k} type="number" min={0} max={10} inputMode="numeric" required value={f[k]} onChange={(e) => n(k)(e.target.value)} /></Field>)}</div>
         <Pick name="tie" label="Level on points" value={f.tie} set={(v) => setF({ ...f, tie: v === "head" ? "head" : "goals" })} options={[["goals", "Goal difference decides"], ["head", "Matches between them decide"]]} />
-        <Pick name="misses" label="Take a player out after" hint="Their unplayed matches go to their opponents." value={f.misses} set={n("misses")} options={nums([0, 2, 3, 4, 5], (x) => (x ? `${x} missed matches` : "Never"))} />
-      </div></details>}
-      <Field label="Rules" hint="One per line."><textarea name="rules" rows={5} maxLength={3000} value={rules ?? rulesFor(kind)} onChange={(e) => setRules(e.target.value)} /></Field>
-      <div className="stylename"><Field label="Name for this style" hint="Optional. Players see it, like “Friday Blitz”."><input name="styleName" maxLength={30} defaultValue={styleName} /></Field>
-        <label className="tick"><input type="checkbox" name="saveStyle" /> <span>Save this style to use again</span></label></div>
+        <Pick name="misses" label="Take a player out after" hint="Their unplayed matches go to their opponents." value={f.misses} set={n("misses")} options={nums([0, 2, 3, 4, 5], (x) => (x ? `${x} missed matches` : "Never"))} /></>}
+        <Field label="Rules" hint="One per line."><textarea name="rules" rows={5} maxLength={3000} value={rules ?? rulesFor(kind)} onChange={(e) => setRules(e.target.value)} /></Field>
+        {extra}
+        <div className="stylename"><Field label="Name for this style" hint="Optional. Players see it, like “Friday Blitz”."><input name="styleName" maxLength={30} defaultValue={styleName} /></Field>
+          <label className="tick"><input type="checkbox" name="saveStyle" /> <span>Save this style to use again</span></label></div>
+      </div></details>
     </>
   );
 }

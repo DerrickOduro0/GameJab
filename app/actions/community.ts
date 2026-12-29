@@ -58,7 +58,7 @@ async function openTarget(tx: Tx, { kind, id }: Target) {
   }
   if (kind === "cup") {
     const [c] = await tx.select().from(cups).where(eq(cups.id, id));
-    return c && c.status !== "draft" ? { locked: false, authorId: null, href: `/cups/${c.slug}`, title: c.name } : undefined;
+    return c && c.status !== "draft" ? { locked: false, authorId: null, href: `/cups/${c.slug}?view=chat`, title: c.name } : undefined;
   }
   const [m] = await tx.select({ id: matches.id }).from(matches).where(eq(matches.id, id));
   return m && { locked: false, authorId: null, href: `/matches/${id}`, title: "a match" };

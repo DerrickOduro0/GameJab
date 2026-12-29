@@ -16,12 +16,12 @@ export const spotlight = ({ matches }: CupView) =>
 
 // The same card when the flag is the main thing: the match for it, or who's holding it.
 export function FlagBoard({ holder, bout, mine }: { holder: Holder; bout: Awaited<ReturnType<typeof getBout>>; mine: boolean }) {
-  if (!bout) return <div className="board"><Avatar name={holder.username ?? holder.name} look={holder.look} size={104} /><p>Nobody is challenging right now. Be the first.</p></div>;
+  if (!bout) return <div className="board"><Avatar name={holder.username ?? holder.name} look={holder.look} size={64} /><p>Nobody is challenging right now. Be the first.</p></div>;
   const live = bout.match.state === "live", at = bout.match.playAt ?? bout.match.dueAt;
   return (
     <div className="board">
       <p>{live ? <b className="live">Live</b> : <b>Flag match</b>}</p>
-      <div className="versus">{[bout.holder, bout.challenger].map((p) => <span key={p.entryId}><Crest name={p.name} look={p.look} size={52} />{p.name}</span>)}<i>v</i></div>
+      <div className="versus">{[bout.holder, bout.challenger].map((p) => <span key={p.entryId}><Crest name={p.name} look={p.look} size={40} />{p.name}</span>)}<i>v</i></div>
       {!live && at && <><Countdown to={at.toISOString()} late="Result coming soon" label="Time left to play" /><p>{whenText(bout.match)}</p></>}
       {!mine && <Link className="btn line" href={`/matches/${bout.match.id}`}>Match page</Link>}
     </div>
@@ -40,7 +40,7 @@ export function Scoreboard({ view }: { view: CupView }) {
   return (
     <div className="board">
       <p>{live ? <b className="live">Live</b> : <b>Next match</b>} {m.label}</p>
-      <div className="versus">{[m.home, m.away].map((p) => <span key={p.id}><Crest name={p.name} look={p.look} size={52} />{p.name}</span>)}<i>v</i></div>
+      <div className="versus">{[m.home, m.away].map((p) => <span key={p.id}><Crest name={p.name} look={p.look} size={40} />{p.name}</span>)}<i>v</i></div>
       {!live && m.playAt ? <><Countdown to={m.playAt.toISOString()} /><p>{formatWhen(m.playAt)}</p></> : !live && m.dueAt && <><Countdown to={m.dueAt.toISOString()} late="Result coming soon" label="Time left to play" /><p>{whenText(m)}</p></>}
       <Link className="btn" href={`/matches/${m.id}`}>{live ? "Watch and chat" : "Match page"}</Link>
     </div>

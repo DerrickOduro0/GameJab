@@ -90,8 +90,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
             : part.list.some((m) => m.state !== "done") && <ActionForm key={part.key} action={setRoundTime.bind(null, id, part.stage, part.r)} submit="Set for the round" tone="btn small line" className="inline"><Field label="Same kick-off for every match"><input name="playAt" type="datetime-local" /></Field></ActionForm>}
         </div></>}
 
-      <h2>Entries</h2>
-      <div className="card">
+      <details className="card fold" open={!drawn}><summary>Players ({approved.length}{pending.length > 0 && `, ${pending.length} waiting`})</summary><div>
         {pending.length > 0 && <><h3>Waiting for you</h3><ul className="people">{pending.map((e) => <EntryRow key={e.id} e={e} locked={drawn} />)}</ul></>}
         <h3>Confirmed players</h3>
         {approved.length ? <ul className="people">{approved.map((e) => <EntryRow key={e.id} e={e} locked={drawn} table={view.days > 0 && view.rounds === 0} />)}</ul> : <p>Nobody yet.</p>}
@@ -99,17 +98,15 @@ export default async function Page({ params, searchParams }: { params: Promise<{
         {!drawn && <details><summary>Add a player yourself</summary><ActionForm action={addEntry.bind(null, id)} submit="Add player" reset className="grid2">
           <Field label="In-game username"><input name="gameName" required maxLength={24} /></Field>
           {owner && <Field label="WhatsApp number" hint="Optional. With country code, like +233 24 123 4567."><input name="phone" type="tel" maxLength={24} /></Field>}</ActionForm></details>}
-      </div>
+      </div></details>
 
-      <h2 id="details">Details</h2>
-      <CupForm cup={cup} action={updateCup.bind(null, id)} submit="Save details" />
+      <details className="card fold" id="details" open={late}><summary>Edit details</summary><CupForm cup={cup} action={updateCup.bind(null, id)} submit="Save details" /></details>
 
-      {owner && <><h2>Danger zone</h2>
-      <div className="card"><div className="acts">
+      {owner && <details className="card fold"><summary>{drawn ? "Undo or delete" : "Delete"}</summary><div><div className="acts">
         {view.days > 0 && view.rounds > 0 && <ActionButton action={undoKnockout.bind(null, id)} className="btn line" confirm="Remove the knockout and its results?">Undo the knockout</ActionButton>}
         {drawn && <ActionButton action={undoDraw.bind(null, id)} className="btn line" confirm="Remove the draw and all results?">Undo the draw</ActionButton>}
         <ActionButton action={deleteCup.bind(null, id)} className="btn line" confirm="Delete this cup for good?">Delete cup</ActionButton>
-      </div><p>Deleting a cup also deletes its entries and phone numbers. It can&apos;t be undone.</p></div></>}
+      </div><p>Deleting a cup also deletes its entries and phone numbers. It can&apos;t be undone.</p></div></details>}
     </Organiser>
   );
 }

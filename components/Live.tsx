@@ -14,7 +14,7 @@ export function LiveRefresh({ seconds }: { seconds: number }) {
   return null;
 }
 
-export function Countdown({ to, late = "Kick-off is due", label = "Time to kick-off" }: { to: string; late?: string; label?: string }) {
+export function Countdown({ to, late = "Kick-off is due", label = "Time to kick-off", line = false }: { to: string; late?: string; label?: string; line?: boolean }) {
   const [now, setNow] = useState<number | null>(null);
   useEffect(() => {
     const tick = () => setNow(Date.now());
@@ -26,6 +26,10 @@ export function Countdown({ to, late = "Kick-off is due", label = "Time to kick-
   if (left !== null && left <= 0) return <p className="count-late">{late}</p>;
   const parts = left === null ? ["–", "–", "–", "–"]
     : [Math.floor(left / 86400), Math.floor(left / 3600) % 24, Math.floor(left / 60) % 60, left % 60];
+  if (line) { // one short line instead of four boxes
+    const [d, h, m] = parts;
+    return <p className="left" role="timer" aria-label={label}>{left === null ? "…" : Number(d) ? `${d} ${d === 1 ? "day" : "days"} ${h} ${h === 1 ? "hour" : "hours"} left` : Number(h) ? `${h} ${h === 1 ? "hour" : "hours"} ${m} min left` : `${m} min left`}</p>;
+  }
   return (
     <dl className="count" role="timer" aria-label={label}>
       {["days", "hrs", "min", "sec"].map((unit, i) => <div key={unit}><dd>{String(parts[i]).padStart(2, "0")}</dd><dt>{unit}</dt></div>)}

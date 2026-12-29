@@ -45,8 +45,6 @@ export default function MatchEditor({ m, cupId, phones, reports, log, where }: {
         <li key={r.id}><div><b>{r.entryId === m.homeId ? name(m, "home") : name(m, "away")}</b><span>says {sayScore(r)}</span>{r.hasShot && <a href={`/api/shots/${r.id}`} target="_blank">See screenshot</a>}</div>
           {!done && <ActionButton action={acceptReport.bind(null, r.id)} confirm="Tap to make it final">Use this</ActionButton>}</li>
       ))}</ul>}
-      <div className="acts">{[m.home, m.away].map((p) => p && phones.get(p.id) && <a key={p.id} className="btn small line" href={wa(phones.get(p.id)!)} target="_blank" rel="noopener">Message {p.name}</a>)}
-        {!done && <ActionButton action={setLive.bind(null, cupId, m.id, m.state !== "live")}>{m.state === "live" ? "Take off air" : "Mark as live"}</ActionButton>}</div>
       {!(done && m.stage === "flag") && <ActionForm key={`${m.homeScore}-${m.awayScore}-${m.homePens}-${m.awayPens}`} action={saveScore.bind(null, cupId, m.id)} submit="Save result" className="grid2">
         {box("home", `${name(m, "home")} goals`, m.homeScore, true)}{box("away", `${name(m, "away")} goals`, m.awayScore, true)}
         {m.stage === "ko" && <>{box("homePens", "Penalties, if level", m.homePens)}{box("awayPens", "Penalties, if level", m.awayPens)}</>}
@@ -58,11 +56,15 @@ export default function MatchEditor({ m, cupId, phones, reports, log, where }: {
         <ActionButton action={saveWalkover.bind(null, cupId, m.id, "away")} className="btn small line" confirm={`${name(m, "home")} didn't show?`}>{name(m, "away")} by no-show</ActionButton>
         {done && <ActionButton action={clearResult.bind(null, cupId, m.id)} className="btn small line" confirm="Tap to remove result">Remove result</ActionButton>}
       </div>}
+      <details className="more-edit"><summary>Time, stream and contact</summary>
+      <div className="acts">{[m.home, m.away].map((p) => p && phones.get(p.id) && <a key={p.id} className="btn small line" href={wa(phones.get(p.id)!)} target="_blank" rel="noopener">Message {p.name}</a>)}
+        {!done && <ActionButton action={setLive.bind(null, cupId, m.id, m.state !== "live")}>{m.state === "live" ? "Take off air" : "Mark as live"}</ActionButton>}</div>
       {!done && m.dueAt && <ActionForm key={m.dueAt.toISOString()} action={setDeadline.bind(null, cupId, { match: m.id })} submit="Save deadline" tone="btn small line" className="inline"><Field label="Play by the end of"><input name="day" type="date" required defaultValue={toLocalInput(lastDay(m.dueAt)).slice(0, 10)} /></Field></ActionForm>}
       <ActionForm key={toLocalInput(m.playAt) + m.streamUrl} action={saveMatchDetails.bind(null, cupId, m.id)} submit="Save details" tone="btn line" className="grid2">
         <Field label="Kick-off"><input name="playAt" type="datetime-local" defaultValue={toLocalInput(m.playAt)} /></Field>
         <Field label="YouTube link for this match"><input name="streamUrl" type="url" placeholder="https://" defaultValue={m.streamUrl} /></Field>
       </ActionForm>
+      </details>
     </details>
   );
 }

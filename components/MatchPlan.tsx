@@ -37,7 +37,7 @@ export default async function MatchPlan({ m, days }: { m: MatchView; days: numbe
   const limits = { type: "datetime-local", name: "at", required: true, min: toLocalInput(now), max: m.dueAt ? toLocalInput(lastDay(m.dueAt)) : undefined } as const;
   return (
     <div className="card plan">
-      {m.dueAt && <><h2>Play by the end of {formatDay(lastDay(m.dueAt))}</h2><Countdown to={m.dueAt.toISOString()} late="The deadline has passed" label="Time left to play" /></>}
+      {m.dueAt && <><h2>Play by the end of {formatDay(lastDay(m.dueAt))}</h2><Countdown to={m.dueAt.toISOString()} late="The deadline has passed" label="Time left to play" line /></>}
       {agreed && <p><b>{m.dueAt ? "You agreed to play" : "Kick-off"} {formatWhen(agreed)}.</b></p>}
       {offer && <div className="offer"><p><b>{rival} suggests {formatWhen(offer)}</b></p><ActionButton action={acceptTime.bind(null, m.id, offer.getTime())} className="btn">Accept this time</ActionButton></div>}
       {theirs?.readyAt && <p className="yes">{rival} is ready to play. Find them in eFootball by username.</p>}
@@ -45,12 +45,14 @@ export default async function MatchPlan({ m, days }: { m: MatchView; days: numbe
         : opens ? <p className="hint">This match opens on {formatDay(opens)}. You can play it early if you both want to.</p>
         : canReady ? <><ActionButton action={sayReady.bind(null, m.id)} className="btn">I&apos;m ready to play</ActionButton><p className="hint">This tells {rival}. If the day ends and only one of you said it, that player gets the win.</p></>
         : m.dueAt && hasAccount && <p className="hint">It&apos;s too late to say you&apos;re ready. That closes 2 hours before the deadline.</p>}
+      <div className="opens">
       {m.dueAt && hasAccount && <details><summary>{mine?.offerAt && mine.offerAt > now ? `You suggested ${formatWhen(mine.offerAt)}` : "Suggest a time"}</summary>
         <ActionForm action={offerTime.bind(null, m.id)} submit={`Send to ${rival}`} tone="btn small"><Field label="Day and time"><input {...limits} defaultValue={toLocalInput(mine?.offerAt ?? null)} /></Field></ActionForm></details>}
       <details><summary>{mine?.remindAt ? `Reminder set for ${formatWhen(mine.remindAt)}` : "Remind me"}</summary>
         <ActionForm action={setReminder.bind(null, m.id)} submit={mine?.remindAt ? "Change it" : "Set reminder"} tone="btn small"><Field label="When should we remind you?"><input {...limits} defaultValue={toLocalInput(mine?.remindAt ?? null)} /></Field></ActionForm>
         {mine?.remindAt && <ActionButton action={clearReminder.bind(null, m.id)} className="btn small line">Remove it</ActionButton>}
         {!phones && <p className="hint">Phone alerts are off, so it will only show under Notifications. <Link href="/settings">Turn them on in Settings</Link>.</p>}</details>
+      </div>
     </div>
   );
 }

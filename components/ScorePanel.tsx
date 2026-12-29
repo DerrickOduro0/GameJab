@@ -38,7 +38,8 @@ export default async function ScorePanel({ m }: { m: MatchView }) {
       </>}
       {mine && <p>{!theirs ? `Waiting for ${rival} to agree.` : sameScore(mine, theirs) ? "" : `${rival} says ${sayScore(theirs)}. The organiser will decide.`}</p>}
       {!mine && !theirs && <p>{m.stage === "flag" && "A draw keeps the flag where it is. "}It counts once {rival} agrees. Streaming it? <Link href={`/watch/live?match=${m.id}`}>Add your stream</Link></p>}
-      <details open={!mine && !theirs && !m.dueAt}><summary>{mine ? "Change what I reported" : theirs ? "That's not right" : "Enter the score"}</summary>
+      <div className="opens">
+      <details className={theirs || mine ? undefined : "main"} open={!mine && !theirs && !m.dueAt}><summary>{mine ? "Change what I reported" : theirs ? "That's not right" : "Enter the score"}</summary>
         <ActionForm key={JSON.stringify(mine ?? null)} action={action} submit="Send the score" className="grid2">
           {box("home", `${name(m, "home")} goals`, mine?.home, true)}{box("away", `${name(m, "away")} goals`, mine?.away, true)}
           {m.stage === "ko" && <>{box("homePens", "Penalties, if level", mine?.homePens)}{box("awayPens", "Penalties, if level", mine?.awayPens)}</>}
@@ -46,6 +47,7 @@ export default async function ScorePanel({ m }: { m: MatchView }) {
         </ActionForm>
       </details>
       <details><summary>{rival} didn&apos;t turn up</summary><ActionForm action={action} submit="Tell the organiser" tone="btn small line"><input type="hidden" name="noShow" value="on" /><p>The organiser decides. {m.dueAt ? "Only use this if you agreed a time." : "Wait at least 15 minutes after kick-off."} You can add a screenshot of your messages if you have one.</p><ShotInput hint="Optional. Only you, your opponent and the organiser can see it." /></ActionForm></details>
+      </div>
     </div>
   );
 }

@@ -50,14 +50,14 @@ export default async function Home() {
         <Stadium />
         <div className="in">
           {holder ? <div>
-            <h1><FlagArt size={64} />{mine ? "You hold the flag" : `${holder.name} holds the flag`}</h1>
+            <h1><FlagArt size={48} />{mine ? "You hold the flag" : `${holder.name} holds the flag`}</h1>
             <p>Held for {heldFor(holder.since)}, with {defended(holder.defences)}. {mine ? "Keep winning to keep it." : "Beat them and it's yours."}</p>
             <div className="acts">{playing ? <Link className="btn" href={`/matches/${bout!.match.id}`}>Open your flag match</Link> : <Link className="btn" href="/flag">{mine ? "See who's in line" : "Challenge for the flag"}</Link>}{!me && <Link className="btn ghost" href="/signup">Join the community</Link>}</div>
           </div> : <div>
             <h1>{view?.cup.name ?? "eFootball Mobile cups"}</h1>
             <p>{view ? view.cup.about || explain(view.cup.format, view.cup.status === "open" ? view.cup.capacity : Math.max(2, view.players.length)) : "Cups and leagues for eFootball Mobile, played by the community."}</p>
             <div className="acts">
-              {view && <Link className="btn" href={`/cups/${view.cup.slug}`}>{view.cup.status === "open" ? "Enter" : view.cup.status === "finished" ? "See how it went" : "Follow it"}</Link>}
+              {view && <Link className="btn" href={`/cups/${view.cup.slug}${view.cup.status === "open" ? "#enter" : ""}`}>{view.cup.status === "open" ? "Enter" : view.cup.status === "finished" ? "See how it went" : "Follow it"}</Link>}
               {!me && <Link className={view ? "btn ghost" : "btn"} href="/signup">Join the community</Link>}
               {view?.cup.sample && <span className="tag">Sample data</span>}
             </div>

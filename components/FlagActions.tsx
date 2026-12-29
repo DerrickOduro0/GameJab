@@ -20,5 +20,5 @@ export async function FlagActions({ flag }: { flag: Flag }) {
   return <ActionButton className="btn" action={challenge}>Challenge for the flag</ActionButton>;
 }
 export async function FollowFlag({ on }: { on: boolean }) {
-  return (await getMe()) && <ActionButton className="btn small line" action={followFlag.bind(null, !on)}>{on ? "Stop flag alerts" : "Tell me when it changes hands"}</ActionButton>;
+  return (await getMe()) && <ActionButton className="btn small line" action={followFlag.bind(null, !on)}>{on ? "Stop alerts" : "Alert me"}</ActionButton>;
 }

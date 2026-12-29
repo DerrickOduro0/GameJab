@@ -26,7 +26,7 @@ export default async function Register({ view }: { view: CupView }) {
         {Array.from({ length: cup.capacity }, (_, i) => <i key={i} className={i < players.length ? "on" : undefined} />)}
       </div>
       <p>{left} of {cup.capacity} places left to confirm</p>
-      {full && !entry ? <p><b>Every place has been taken.</b> If someone drops out, a place opens here.</p> : !me ? <div className="acts"><Link className="btn" href="/signup?next=/join">Create an account to enter</Link><Link className="btn line" href="/login?next=/join">Sign in</Link></div>
+      {full && !entry ? <p><b>Every place has been taken.</b> If someone drops out, a place opens here.</p> : !me ? <div className="acts"><Link className="btn" href={`/signup?next=/cups/${cup.slug}`}>Create an account to enter</Link><Link className="btn line" href={`/login?next=/cups/${cup.slug}`}>Sign in</Link></div>
         : entry ? <>
           <p><b>{entry.status === "approved" ? "Your place is confirmed." : entry.status === "pending" ? "Your entry is in. The organiser will confirm it soon." : "Your entry wasn't accepted this time."}</b></p>
           {entry.status !== "declined" && <ActionButton action={withdraw.bind(null, cup.id)} className="btn small line" confirm="Tap to leave the cup">Leave this cup</ActionButton>}

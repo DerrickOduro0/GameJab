@@ -32,7 +32,7 @@ export default async function Page(props: Props) {
   return (
     <>
       <section className="cuphead"><Scene name={user.username} look={user.look} /><div className="in">
-        <div className="who"><Avatar name={user.username} look={user.look} size={108} /><div><h1>{user.username} <FlagMark username={user.username} /> <Role role={user.role} /></h1>
+        <div className="who"><Avatar name={user.username} look={user.look} size={72} /><div><h1>{user.username} <FlagMark username={user.username} /> <Role role={user.role} /></h1>
           <p>{user.gameName && <>Plays as <b>{user.gameName}</b>. </>}Joined {user.createdAt.toLocaleDateString("en-GB", { month: "long", year: "numeric" })}.</p>
           <p className="team"><Crest name={user.team || user.username} look={user.look ?? defaultLook(user.username)} size={26} />{(user.team || mine) && <b>{user.team || "Name your team"}</b>}{user.club && <span>Supports {user.club}</span>}</p></div></div>
         {user.bio && <p className="body">{user.bio}</p>}

@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Avatar } from "@/components/Avatar";
-import { Crest } from "@/components/Crest";
 import { LiveRefresh, Share } from "@/components/Live";
 import LiveChat from "@/components/LiveChat";
 import { chatReady } from "@/lib/chat";
@@ -38,7 +37,7 @@ function outcome(m: MatchView) {
 
 const Side = ({ m, side }: { m: MatchView; side: "home" | "away" }) => {
   const p = m[side]!;
-  return <span className={m.winnerId === p.id ? "won" : undefined}><Avatar name={p.name} look={p.look} size={84} />{p.username ? <Link href={`/players/${p.username}`}>{p.name}</Link> : p.name}<Crest name={p.name} look={p.look} size={26} /></span>;
+  return <span className={m.winnerId === p.id ? "won" : undefined}><Avatar name={p.name} look={p.look} size={56} />{p.username ? <Link href={`/players/${p.username}`}>{p.name}</Link> : p.name}</span>;
 };
 
 export default async function Page(props: Props) {

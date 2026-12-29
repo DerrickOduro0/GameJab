@@ -16,12 +16,12 @@ export function Trophy({ size = 40, tone = "gold" }: { size?: number; tone?: "go
 }
 
 const ART = [["#ff5d47", "#a51f45"], ["#3f7bff", "#3a2a9c"], ["#ffab2e", "#d1432f"], ["#e0489a", "#6a2293"], ["#12a5b8", "#1c4b8f"]];
-export function CupArt({ name, done }: { name: string; done?: boolean }) {
+export function CupArt({ name, done, tile = false }: { name: string; done?: boolean; tile?: boolean }) {
   const n = hash(name);
   const [a, b] = ART[n % ART.length];
   const id = `art${n}`;
   return (
-    <svg className="art" viewBox="0 0 400 150" preserveAspectRatio="xMidYMid slice" aria-hidden>
+    <svg className="art" viewBox={tile ? "218 10 142 130" : "0 0 400 150"} preserveAspectRatio="xMidYMid slice" aria-hidden>
       <linearGradient id={id} x1="0" y1="0" x2="1" y2="1"><stop stopColor={a} /><stop offset="1" stopColor={b} /></linearGradient>
       <path d="M0 0h400v150H0z" fill={`url(#${id})`} />
       <g fill="none" stroke="#fff" strokeOpacity=".22" strokeWidth="3"><circle cx={60 + (n % 90)} cy="75" r="52" /><path d={`M${60 + (n % 90)} -5v160M400 28h-76v94h76M400 52h-34v46h34`} /></g>

@@ -27,12 +27,11 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ s
       <div className="feed">
         <div>
           <nav className="chips" aria-label="Topics"><Link href={href({ topic: undefined })} aria-current={!topic || undefined}>All</Link>{Object.entries(TOPICS).map(([k, v]) => <Link key={k} href={href({ topic: k })} aria-current={topic === k || undefined} className={`t-${k}`}><TopicIcon topic={k as Topic} />{v}</Link>)}</nav>
-          <nav className="sorts" aria-label="Sort">{Object.entries(SORTS).map(([k, v]) => <Link key={k} href={href({ sort: k === "hot" ? undefined : k })} aria-current={sort === k || undefined}>{v}</Link>)}</nav>
+          <div className="sortbar"><nav className="sorts" aria-label="Sort">{Object.entries(SORTS).map(([k, v]) => <Link key={k} href={href({ sort: k === "hot" ? undefined : k })} aria-current={sort === k || undefined}>{v}</Link>)}</nav><form action="/community" role="search"><input name="q" type="search" enterKeyHint="search" defaultValue={q} maxLength={80} placeholder="Search" aria-label="Search posts" /></form></div>
           {posts.length ? posts.map((x) => <PostCard key={x.id} post={x} />) : <p className="empty">{q ? `Nothing found for “${q}”.` : "Nothing here yet. Start the first conversation."}</p>}
           <div className="acts pager">{page > 1 && <Link className="btn small line" href={href({ page: page - 1 })}>Newer page</Link>}{more && <Link className="btn small line" href={href({ page: page + 1 })}>Next page</Link>}</div>
         </div>
         <aside>
-          <form action="/community" className="search" role="search"><input name="q" type="search" defaultValue={q} maxLength={80} placeholder="Search posts" aria-label="Search posts" /><button className="btn small">Search</button></form>
           <div className="card"><h3>Keep it a good place</h3><ul className="rules"><li>Respect other players.</li><li>No coin sellers, account trades or scams.</li><li>Keep phone numbers and User IDs private.</li></ul><p><Link href="/rules">Read all the rules</Link></p></div>
           {settings.whatsappUrl && <div className="card"><h3>Live chat</h3><p>Talk with other players in the WhatsApp group.</p><a className="btn small" href={settings.whatsappUrl} target="_blank" rel="noopener">Join on WhatsApp</a></div>}
         </aside>

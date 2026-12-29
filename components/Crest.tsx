@@ -1,4 +1,5 @@
-import { COLOURS, hash, lookOf, type Look } from "@/lib/look";
+import { useId } from "react";
+import { COLOURS, lookOf, type Look } from "@/lib/look";
 
 const OUTLINES = [
   "M3 5c6 0 12-1 17-4 5 3 11 4 17 4v19c0 9-7 15-17 19C10 39 3 33 3 24z",
@@ -20,7 +21,7 @@ const SYMBOLS = [
 // A player's club crest. All the artwork is our own.
 export function Crest({ name, look, size = 32 }: { name: string; look?: Look | null; size?: number }) {
   const l = lookOf(name, look);
-  const id = `crest${hash([l.shape, l.pattern, l.a, l.b].join("-"))}`;
+  const id = useId(); // one each: a shared one breaks when its first copy is in a closed section
   return (
     <svg className="crest" width={size} height={size * 1.1} viewBox="0 0 40 44" aria-hidden>
       <clipPath id={id}><path d={OUTLINES[l.shape]} /></clipPath>

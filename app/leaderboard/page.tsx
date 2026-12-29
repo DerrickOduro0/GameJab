@@ -11,7 +11,7 @@ export default async function Page() {
     <section className="band page"><div className="in">
       <h1>Rankings</h1>
       <Halves links={CUPS} on="/leaderboard" />
-      <p>Every cup added together. Titles count first, then wins, then goal difference.</p>
+      <p className="lead">All cups together. Titles count first, then wins, then goal difference.</p>
       {sample && <p className="tag">Sample data</p>}
       {table.length >= 3 && <Podium rows={table} />}
       {table.length ? <div className="card flat"><Table rows={table} /></div> : <p className="empty">The table starts with the first result.</p>}

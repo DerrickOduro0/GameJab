@@ -20,17 +20,17 @@ export function MatchBox({ m }: { m: MatchView }) {
       const id = side === "home" ? m.homeId : m.awayId;
       return (
         <div key={side} className={id === null ? "tbd" : m.winnerId === id ? "won" : m.winnerId ? "lost" : undefined}>
-          {m[side] ? <Crest name={m[side]!.name} look={m[side]!.look} size={18} /> : <i className="blank" />}<span>{name(m, side)}</span><b>{side === "home" ? m.homeScore : m.awayScore}</b>
+          {m[side] ? <Crest name={m[side]!.name} look={m[side]!.look} size={18} /> : <i className="blank" />}<span>{id === null && !isBye(m) ? "TBD" : name(m, side)}</span><b>{side === "home" ? m.homeScore : m.awayScore}</b>
         </div>
       );
     })}
-    <small>{note(m)}</small>
+    {note(m) !== "Full time" && !(m.state === "scheduled" && (!m.home || !m.away) && !isBye(m)) && <small>{note(m).replace(/^Play by/, "By")}</small>}
   </>;
   return m.home && m.away ? <Link href={`/matches/${m.id}`} className={`box ${m.state}`}>{inside}</Link> : <div className={`box ${m.state}`}>{inside}</div>;
 }
 
 export function MatchRow({ m, where = false, group = false, cup }: { m: MatchView; where?: boolean; group?: boolean; cup?: string }) {
-  const side = (s: "home" | "away") => <span className={`team ${m.winnerId && m.winnerId === (s === "home" ? m.homeId : m.awayId) ? "won" : ""}`}>{m[s] && <Crest name={m[s]!.name} look={m[s]!.look} size={22} />}{name(m, s)}</span>;
-  const inside = <>{side("home")}<b>{m.homeScore !== null ? `${m.homeScore}–${m.awayScore}` : "v"}</b>{side("away")}<small>{cup ? `${cup}, ${note(m)}` : where ? `${m.label}, ${note(m)}` : group && m.stage === "table" ? `${groupName(m.grp)}, ${note(m)}` : note(m)}</small></>;
+  const side = (s: "home" | "away") => <span className={`team ${m.winnerId && m.winnerId === (s === "home" ? m.homeId : m.awayId) ? "won" : ""}`}>{m[s] && <Crest name={m[s]!.name} look={m[s]!.look} size={18} />}<span>{name(m, s)}</span></span>;
+  const inside = <>{side("home")}<b>{m.homeScore !== null ? `${m.homeScore}–${m.awayScore}` : "v"}</b>{side("away")}{(cup || where || group || note(m) !== "Full time") && <small>{[cup ?? (where ? m.label : group && m.stage === "table" ? groupName(m.grp) : null), note(m) === "Full time" ? null : note(m)].filter(Boolean).join(", ")}</small>}</>;
   return <li>{m.home && m.away ? <Link className={`row ${m.state}`} href={`/matches/${m.id}`}>{inside}</Link> : <div className="row">{inside}</div>}</li>;
 }
