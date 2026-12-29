@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { fromLocalInput } from "./format";
 import { lookSchema } from "./look";
-import { embedUrl, isTiktokLive, youtubeId } from "./video";
+import { embedUrl, isTiktokLive, toLiveLink, youtubeId } from "./video";
 
 export type FormState = { ok: boolean; message: string } | null;
 export const fail = (message: string): FormState => ({ ok: false, message });
@@ -61,8 +61,8 @@ export const videoForm = z.object({
 
 export const liveForm = z.object({
   title: line("a title", 3, 80),
-  url: z.string({ error: "Paste your stream's link." }).trim().max(300).refine((v) => youtubeId(v) !== null || isTiktokLive(v),
-    "Use the link to your YouTube live stream, or your TikTok live link ending in /live."),
+  url: z.string({ error: "Paste your stream's link." }).trim().max(300).transform(toLiveLink).refine((v) => youtubeId(v) !== null || isTiktokLive(v),
+    "Use the link to your YouTube live stream, or your TikTok username, like @you."),
 });
 
 export const settingsForm = z.object({

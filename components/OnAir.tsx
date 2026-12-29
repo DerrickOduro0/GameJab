@@ -7,6 +7,8 @@ import Report from "./Report";
 import { ActionButton } from "./ui";
 import { Player } from "./Video";
 
+export const Play = () => <svg viewBox="0 0 60 60" aria-hidden><circle cx="30" cy="30" r="30" /><path d="M24 18l19 12-19 12z" /></svg>;
+
 // One stream, large, with who it belongs to underneath.
 export default async function OnAir({ live }: { live: Live }) {
   const me = await getMe();
@@ -14,7 +16,7 @@ export default async function OnAir({ live }: { live: Live }) {
   const mine = me !== null && me.id === live.ownerId;
   return (
     <article className="onair">
-      <div className="frame">{yt ? <Player url={live.url} title={live.title} live /> : <div className="oops"><h3>Live on TikTok</h3><p>TikTok only shows live streams in its own app.</p><a className="btn" href={live.url} target="_blank" rel="noopener">Watch on TikTok</a></div>}</div>
+      <div className="frame">{yt ? <Player url={live.url} title={live.title} live /> : <a className="tt" href={live.url} target="_blank" rel="noopener"><Play /><b>Watch live on TikTok</b><span>{live.url.match(/@[\w.]+/)?.[0]}</span></a>}</div>
       <div className="caption">
         <div><h2><b className="live">Live</b> {live.title}</h2><p>{live.username ? <>Streamed by <Link href={`/players/${live.username}`}>{live.username}</Link></> : live.by}</p></div>
         <div className="acts">

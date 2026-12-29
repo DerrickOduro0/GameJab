@@ -12,9 +12,9 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ m
   return (
     <section className="band page"><div className="in slim">
       <h1>Go live</h1>
-      <ol className="how plain"><li>Start your stream on YouTube or TikTok.</li><li>Copy its link and paste it here.</li><li>It shows on Watch until you end it, or for {HOURS} hours.</li></ol>
+      <ol className="how plain"><li>Start your stream on YouTube or TikTok.</li><li>Paste your YouTube link here, or type your TikTok username.</li><li>It shows on Watch until you end it, or for {HOURS} hours.</li></ol>
       <ActionForm action={goLive} submit="Show my stream" className="card">
-        <Field label="Stream link" hint="On YouTube, set the stream to public or unlisted and allow embedding. For TikTok, use your live link, like tiktok.com/@you/live."><input name="url" type="url" required placeholder="https://" /></Field>
+        <Field label="YouTube link or TikTok username" hint="YouTube plays on GameJab, so set it to public or unlisted and allow embedding. TikTok opens your live on TikTok."><input name="url" type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" required placeholder="https:// or @yourname" /></Field>
         <Field label="Title"><input name="title" required maxLength={80} placeholder="Semi-final, Kofi v Ama" /></Field>
         {mine.length > 0 && <Field label="Which match is it?" hint="It shows on the match page too, and your opponent is told."><select name="matchId" defaultValue={mine.some((m) => String(m.id) === match) ? match : ""}><option value="">Not a cup match</option>{mine.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></Field>}
       </ActionForm>

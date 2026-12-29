@@ -7,6 +7,12 @@ export const tiktokId = (url: string) =>
 // TikTok lives can be linked to, but TikTok doesn't let other sites show them.
 export const isTiktokLive = (url: string) => /^https?:\/\/(?:www\.)?tiktok\.com\/@[\w.]+\/live\/?(?:\?.*)?$/.test(url);
 
+// Phones share short TikTok links, so a username (or a profile link) is enough to find someone's live.
+export function toLiveLink(text: string): string {
+  const name = text.trim().match(/^@([\w.]{2,24})$/)?.[1] ?? text.trim().match(/^(?:https?:\/\/)?(?:www\.|m\.)?tiktok\.com\/@([\w.]{2,24})\/?(?:live\/?)?(?:\?.*)?$/)?.[1];
+  return name ? `https://www.tiktok.com/@${name}/live` : text.trim();
+}
+
 export function embedUrl(url: string, autoplay = false): string | null {
   const yt = youtubeId(url);
   if (yt) return `https://www.youtube-nocookie.com/embed/${yt}?rel=0&playsinline=1&enablejsapi=1${autoplay ? "&autoplay=1" : ""}`;

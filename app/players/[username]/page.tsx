@@ -1,18 +1,16 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { logout } from "@/app/actions/account";
 import { setBlock } from "@/app/actions/community";
 import { Role, Trophy } from "@/components/Bits";
 import { Avatar } from "@/components/Avatar";
 import Scene from "@/components/Scene";
 import { defaultLook } from "@/lib/look";
 import { Crest } from "@/components/Crest";
-import PostCard from "@/components/PostCard";
 import Report from "@/components/Report";
 import { ActionButton } from "@/components/ui";
-import { deskFor, getMe, isBanned, isStaff } from "@/lib/auth";
-import { getProfile, hasBlocked, listPosts } from "@/lib/community";
+import { getMe, isBanned, isStaff } from "@/lib/auth";
+import { getProfile, hasBlocked } from "@/lib/community";
 import { STATUS } from "@/lib/status";
 
 type Props = { params: Promise<{ username: string }> };
@@ -27,7 +25,7 @@ export default async function Page(props: Props) {
   const p = await find(props);
   if (!p) notFound();
   const { user, stats, cups, form } = p;
-  const [me, blocked, { posts }] = await Promise.all([getMe(), hasBlocked(user.id), listPosts({ authorId: user.id, sort: "new", limit: 10 })]);
+  const [me, blocked] = await Promise.all([getMe(), hasBlocked(user.id)]);
   const mine = me?.id === user.id;
   return (
     <>
@@ -37,19 +35,16 @@ export default async function Page(props: Props) {
           <p className="team"><Crest name={user.team || user.username} look={user.look ?? defaultLook(user.username)} size={26} />{(user.team || mine) && <b>{user.team || "Name your team"}</b>}{user.club && <span>Supports {user.club}</span>}</p></div></div>
         {user.bio && <p className="body">{user.bio}</p>}
         {isBanned(user) && <p className="tag">Suspended</p>}
-        <div className="acts tools">
-          {mine && <><Link className="btn small" href="/settings/look">Customise your look</Link><Link className="btn small ghost" href="/settings">Settings</Link><Link className="btn small ghost" href="/community/new">New post</Link>{isStaff(me) && <Link className="btn small ghost" href={deskFor(me)!}>Dashboard</Link>}<form action={logout}><button className="btn small ghost">Sign out</button></form></>}
-          {me && !mine && <><ActionButton className="btn small ghost" action={setBlock.bind(null, user.id, !blocked)} confirm={blocked ? undefined : "Tap to block"}>{blocked ? "Unblock" : "Block"}</ActionButton><Report kind="user" id={user.id} /></>}
-          {isStaff(me) && !mine && <Link className="btn small ghost" href={`/organiser/people?q=${user.username}`}>Manage</Link>}
-        </div>
+        {mine ? <div className="pair"><Link className="btn small" href="/settings/look">Change your look</Link><Link className="btn small ghost" href="/settings">Edit profile</Link></div>
+          : <div className="acts tools"><Link className="btn small" href={`/players/${user.username}/posts`}>See posts</Link>
+            {me && <ActionButton className="btn small ghost" action={setBlock.bind(null, user.id, !blocked)} confirm={blocked ? undefined : "Tap to block"}>{blocked ? "Unblock" : "Block"}</ActionButton>}
+            {isStaff(me) && <Link className="btn small ghost" href={`/organiser/people?q=${user.username}`}>Manage</Link>}
+            {me && <Report kind="user" id={user.id} />}</div>}
       </div></section>
-      <section className="pulse"><dl className="in">{([["titles", stats.titles], ["cups", stats.cups], ["played", stats.played], ["won", stats.won], ["goals", stats.goals]] as const).map(([k, v]) => <div key={k}><dd>{v}</dd><dt>{v === 1 ? k.replace(/s$/, "") : k}</dt></div>)}</dl></section>
-      <section className="band"><div className="in hub">
-        <div className="lane"><h2>Posts</h2>{posts.length ? posts.map((x) => <PostCard key={x.id} post={x} />) : <p className="empty">No posts yet.</p>}</div>
-        <aside>
-          {form.length > 0 && <div className="card"><h3>Recent form</h3><p className="wl">{form.map((won, i) => <b key={i} className={won ? "w" : "l"}>{won ? "W" : "L"}</b>)}</p></div>}
-          <div className="card"><h3>Cups</h3>{cups.length ? <ul className="people">{cups.map((c) => <li key={c.entryId}><Link href={`/cups/${c.slug}`}>{c.name}</Link><span className="team">{c.champion ? <><Trophy size={20} /><b>Champion</b></> : STATUS[c.status]}</span></li>)}</ul> : <p>No cups yet.</p>}</div>
-        </aside>
+      <section className="band"><div className="in lane">
+        <dl className="stats">{([["titles", stats.titles], ["cups", stats.cups], ["played", stats.played], ["won", stats.won], ["goals", stats.goals]] as const).map(([k, v]) => <div key={k}><dd>{v}</dd><dt>{v === 1 ? k.replace(/s$/, "") : k}</dt></div>)}</dl>
+        {form.length > 0 && <div className="card"><h2>Recent form</h2><p className="wl">{form.map((won, i) => <b key={i} className={won ? "w" : "l"}>{won ? "W" : "L"}</b>)}</p></div>}
+        <div className="card"><h2>Cups</h2>{cups.length ? <ul className="people">{cups.map((c) => <li key={c.entryId}><Link href={`/cups/${c.slug}`}>{c.name}</Link><span className="team">{c.champion ? <><Trophy size={20} /><b>Champion</b></> : STATUS[c.status]}</span></li>)}</ul> : <><p>{mine ? "You haven't played a cup yet." : "No cups yet."}</p>{mine && <Link className="btn small" href="/cups">Find a cup</Link>}</>}</div>
       </div></section>
     </>
   );

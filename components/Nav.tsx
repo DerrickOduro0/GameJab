@@ -14,12 +14,12 @@ const icons: Record<string, string> = {
 export default function Nav({ username, desk, live }: { username: string | null; desk: string | null; live: boolean }) {
   const path = usePathname();
   const you = username ? `/players/${username}` : "/login";
-  const links = [["/", "Home"], ["/cups", "Cups"], ["/watch", "Watch"], ["/community", "Community"], ["/leaderboard", "Rankings"], ...(desk ? [[desk, "Dashboard"]] : []), [you, username ? "You" : "Sign in"]];
+  const links = [["/", "Home"], ["/cups", "Cups"], ["/watch", "Watch"], ["/community", "Community"], ["/leaderboard", "Rankings"], ...(desk ? [[desk, "Dashboard"]] : []), [you, username ? "You" : "Sign in"]] as [string, string][];
   const here = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`)) ? "page" : undefined;
   return (
     <nav className="nav" aria-label="Main">
       {links.map(([href, label]) => (
-        <Link key={href} href={href} aria-current={here(href)} className={[href === desk || href === "/leaderboard" ? "wide" : "", href === "/watch" && live ? "onair-now" : "", href === "/cups" && path === "/leaderboard" ? "near" : ""].join(" ").trim() || undefined}>
+        <Link key={href} href={href} aria-current={here(href)} className={[href === desk || href === "/leaderboard" ? "wide" : "", href === "/watch" && live ? "onair-now" : "", href === you && username ? "narrow-only" : "", href === "/cups" && path === "/leaderboard" ? "near" : ""].join(" ").trim() || undefined}>
           <svg viewBox="0 0 24 24" aria-hidden><path d={icons[href] ?? icons["/me"]} fillRule="evenodd" /></svg>{label}{href === "/watch" && live && <i><span className="sr">, live now</span></i>}
         </Link>
       ))}
