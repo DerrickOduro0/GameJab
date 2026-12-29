@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Privacy" };
 const PARTS = [
-  ["What we keep", "Your username, a scrambled copy of your password, your in-game username, anything you write in your bio, your posts, comments and votes, and your cup entries and results. Your WhatsApp number too, if you choose to add it."],
+  ["What we keep", "Your username, a scrambled copy of your password, your in-game username, anything you write in your bio, your posts, comments, votes and reactions, and your cup entries and results. Your WhatsApp number too, if you choose to add it."],
   ["Who sees what", "Your username, in-game username, bio, posts, comments and results are public. Your WhatsApp number is shown only to the main organiser, to run cups. Your password can't be read by anyone."],
   ["What we never ask for", "Your KONAMI ID, your eFootball User ID, or any password other than the one you make here."],
   ["Cookies", "One cookie keeps you signed in. We don't use advertising or tracking cookies. YouTube and TikTok videos load from those companies when a video plays, under their own privacy rules."],

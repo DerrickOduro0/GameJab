@@ -9,19 +9,22 @@ import MatchEditor, { listLog, listSaid, needs, wa } from "@/components/MatchEdi
 import Organiser from "@/components/Organiser";
 import { ActionButton, ActionForm, Field } from "@/components/ui";
 import { requireCupStaff } from "@/lib/auth";
-import Standings, { Key } from "@/components/Standings";
+import { Crest } from "@/components/Crest";
+import Halves from "@/components/Halves";
+import { Share } from "@/components/Live";
 import { isBye } from "@/lib/cup";
 import { hasKnockout } from "@/lib/league";
 import { getDb } from "@/lib/db";
 import { cups, entries, type Entry } from "@/lib/db/schema";
 import { viewCup, type MatchView } from "@/lib/queries";
-import { isOverdue, STATUS } from "@/lib/status";
+import type { Look } from "@/lib/look";
+import { isOverdue } from "@/lib/status";
 
 
-function EntryRow({ e, locked, table = false }: { e: Entry; locked: boolean; table?: boolean }) {
+function EntryRow({ e, look, locked, table = false }: { e: Entry; look?: Look | null; locked: boolean; table?: boolean }) {
   return (
     <li>
-      <div><b>{e.name}</b><span>{e.outAt ? "Taken out" : e.userId ? "Has an account" : "Added by you"}</span>{e.phone && <a href={wa(e.phone)} target="_blank" rel="noopener">WhatsApp {e.phone}</a>}</div>
+      <div className="who-row"><Crest name={e.name} look={look} size={28} /><span><b>{e.name}</b><small>{e.outAt ? "Taken out" : e.userId ? "" : "Added by you"}{e.phone && <>{!e.userId && ", "}<a href={wa(e.phone)} target="_blank" rel="noopener">WhatsApp {e.phone}</a></>}</small></span></div>
       {table && <ActionButton action={setOut.bind(null, e.cupId, e.id, e.outAt === null)} className="btn small line" confirm={e.outAt ? "Tap to put them back" : "Give their matches to opponents?"}>{e.outAt ? "Put back" : "Take out"}</ActionButton>}
       {!locked && <div className="acts">
         {e.status !== "approved" && <ActionButton action={setEntry.bind(null, e.cupId, e.id, "approved")}>Confirm</ActionButton>}
@@ -31,8 +34,11 @@ function EntryRow({ e, locked, table = false }: { e: Entry; locked: boolean; tab
   );
 }
 
-export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ round?: string }> }) {
-  const { round } = await searchParams;
+// Where the cup is, from sign-ups to the winner.
+const STAGES = ["Sign-ups", "Draw", "Matches", "Winner"];
+
+export default async function Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ round?: string; tab?: string; match?: string }> }) {
+  const { round, tab: asked, match } = await searchParams;
   const owner = (await requireCupStaff()).role === "organiser";
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id < 1 || id > 2_147_483_647) notFound();
@@ -54,59 +60,72 @@ export default async function Page({ params, searchParams }: { params: Promise<{
   const parts = [...Array.from({ length: view.days }, (_, r) => ({ stage: "table" as const, r })), ...Array.from({ length: view.rounds }, (_, r) => ({ stage: "ko" as const, r }))]
     .map((x) => ({ ...x, key: `${x.stage}-${x.r}`, list: view.matches.filter((m) => m.stage === x.stage && m.round === x.r && !(x.stage === "ko" && isBye(m))) }))
     .map((x) => ({ ...x, title: x.stage === "table" ? `Matchday ${x.r + 1}` : view.matches.find((m) => m.stage === "ko" && m.round === x.r)!.label }));
-  const part = parts.find((x) => x.key === round) ?? parts.find((x) => x.list.some((m) => m.state !== "done" && m.home && m.away)) ?? parts.findLast((x) => x.list.some((m) => m.home && m.away)) ?? parts.at(-1);
+  const wanted = Number(match) || 0;
+  const part = parts.find((x) => x.key === round) ?? parts.find((x) => x.list.some((m) => m.id === wanted)) ?? parts.find((x) => x.list.some((m) => m.state !== "done" && m.home && m.away)) ?? parts.findLast((x) => x.list.some((m) => m.home && m.away)) ?? parts.at(-1);
   const ready = part?.list.filter((m) => m.home && m.away) ?? [];
   const said = (m: MatchView) => reports.filter((r) => r.matchId === m.id);
   const waitingForYou = view.matches.filter((m) => needs(m, said(m)));
-  const edit = (m: MatchView) => <MatchEditor key={m.id} m={m} cupId={id} phones={phones} reports={said(m)} log={log.filter((l) => l.matchId === m.id)} where={waitingForYou.includes(m)} />;
+  const edit = (m: MatchView) => <MatchEditor key={m.id} m={m} cupId={id} phones={phones} reports={said(m)} log={log.filter((l) => l.matchId === m.id)} where={waitingForYou.includes(m)} open={m.id === wanted} />;
   const tableDone = view.days > 0 && view.matches.every((m) => m.stage === "ko" || m.state === "done");
   const canStart = tableDone && view.rounds === 0 && hasKnockout(cup.format);
   const next = {
-    draft: "Open sign-ups when you're ready. The cup shows on the site from then on.",
-    open: `${approved.length} of ${cup.capacity} places confirmed. Make the draw when you have your players.`,
-    closed: `${approved.length} players confirmed. Make the draw to start the cup.`,
-    live: canStart ? "Every table match is done. Check the table, then start the knockout." : "Players report their own scores, and they count when both agree. Anything marked “Needs you” is yours to decide.",
+    draft: "Only your team can see this. Open sign-ups when you're ready.",
+    open: approved.length > 1 ? "Share the link to get more players, or make the draw when you have enough." : "Share the link so players can enter. You need at least 2 to make the draw.",
+    closed: approved.length > 1 ? "Sign-ups are closed. Make the draw to start." : "Sign-ups are closed. You need at least 2 confirmed players.",
+    live: canStart ? "Every table match is done. Check the table, then start the knockout."
+      : waitingForYou.length ? `${waitingForYou.length} ${waitingForYou.length === 1 ? "match needs" : "matches need"} you to decide the result.`
+        : "Players send their own scores, and they count when both agree. You can also enter any result yourself.",
     finished: view.champion ? `${view.champion.name} won.` : "Finished. The top of each group won it.",
   }[cup.status];
+  const here = `/organiser/cups/${id}`;
+  const tabs = [...(drawn ? [["results", "Results"]] : []), ["players", `Players${pending.length ? ` (${pending.length} new)` : ""}`], ["settings", "Settings"]] as [string, string][];
+  const tab = tabs.find(([k]) => k === asked)?.[0] ?? tabs[0][0];
+  const stage = { draft: 0, open: 0, closed: 1, live: 2, finished: 3 }[cup.status];
+  const looks = new Map(view.players.map((p) => [p.id, p.look]));
+  const row = (e: Entry) => <EntryRow key={e.id} e={e} look={looks.get(e.id)} locked={drawn} table={e.status === "approved" && view.days > 0 && view.rounds === 0} />;
   return (
-    <Organiser title={cup.name} actions={<span className={`status ${cup.status}`}>{STATUS[cup.status]}</span>}>
-      {late && <div className="card warn"><h3>The start time has passed</h3><p>{approved.length > 1 ? "Make the draw to start now, or choose a new date under Details." : "You need at least 2 confirmed players. Choose a new date and share the link."} Players see “New date coming soon” until then.</p><a className="btn small" href="#details">Choose a new date</a></div>}
-      <div className="card next"><p>{next}</p><div className="acts">
-        {(cup.status === "draft" || cup.status === "closed") && <ActionButton className="btn" action={setSignups.bind(null, id, true)}>Open sign-ups</ActionButton>}
-        {cup.status === "open" && <ActionButton className="btn line" action={setSignups.bind(null, id, false)}>Close sign-ups</ActionButton>}
-        {!drawn && approved.length > 1 && <ActionButton className="btn" action={makeDraw.bind(null, id)} confirm={`Draw ${approved.length} players now?`}>Make the draw</ActionButton>}
-        {canStart && <ActionButton className="btn" action={startKnockout.bind(null, id)} confirm="Is the table right? Tap to start">Start the knockout</ActionButton>}
-        {cup.status !== "draft" && <Link className="btn line" href={`/cups/${cup.slug}`}>See it on the site</Link>}
-      </div></div>
+    <Organiser title={cup.name} back={["/organiser", "Dashboard"]} actions={cup.status !== "draft" && <Link className="btn small line" href={`/cups/${cup.slug}`}>View page</Link>}>
+      <ol className="stages">{STAGES.map((x, i) => <li key={x} className={i < stage ? "past" : i === stage ? "now" : undefined} aria-current={i === stage ? "step" : undefined}>{x}</li>)}</ol>
+      {late ? <div className="card next warn"><h3>The start time has passed</h3><p>{approved.length > 1 ? "Make the draw to start now, or choose a new date." : "You need at least 2 confirmed players. Choose a new date and share the link."} Players see “New date coming soon” until then.</p><div className="acts">
+          {approved.length > 1 && <ActionButton className="btn" action={makeDraw.bind(null, id)} confirm={`Draw ${approved.length} players now?`}>Make the draw</ActionButton>}<Link className="btn line" href={`${here}?tab=settings`}>Choose a new date</Link></div></div>
+        : <div className="card next"><p>{next}</p><div className="acts">
+          {(cup.status === "draft" || cup.status === "closed") && <ActionButton className={cup.status === "draft" || approved.length < 2 ? "btn" : "btn line"} action={setSignups.bind(null, id, true)}>Open sign-ups</ActionButton>}
+          {!drawn && approved.length > 1 && <ActionButton className="btn" action={makeDraw.bind(null, id)} confirm={`Draw ${approved.length} players now?`}>Make the draw</ActionButton>}
+          {cup.status === "open" && <Share title={cup.name} path={`/cups/${cup.slug}`} className="btn line" label="Share the link" />}
+          {cup.status === "open" && <ActionButton className="btn line" action={setSignups.bind(null, id, false)}>Close sign-ups</ActionButton>}
+          {canStart && <><ActionButton className="btn" action={startKnockout.bind(null, id)} confirm="Is the table right? Tap to start">Start the knockout</ActionButton><Link className="btn line" href={`/cups/${cup.slug}?view=table`}>Check the table</Link></>}
+        </div></div>}
+      <Halves links={tabs.map(([k, label]) => [`${here}?tab=${k}`, label])} on={`${here}?tab=${tab}`} />
 
-      {drawn && view.tables.length > 0 && <details className="card" open={cup.status === "finished"}><summary>{view.tables.length > 1 ? "Group tables" : "Table"}</summary><Key format={cup.format} />{view.tables.map((t) => <div key={t.name}>{view.tables.length > 1 && <h3>{t.name}</h3>}<Standings table={t} format={cup.format} /></div>)}</details>}
-      {waitingForYou.length > 0 && <div className="card"><h3>Needs you</h3>{waitingForYou.map(edit)}</div>}
-      {drawn && part && <><h2>Matches</h2>
-        {parts.length > 1 && <nav className="chips" aria-label="Rounds">{parts.map((x) => <Link key={x.key} href={`/organiser/cups/${id}?round=${x.key}`} aria-current={x === part ? "true" : undefined} scroll={false}>{x.title}</Link>)}</nav>}
-        <div className="card" key={part.key}><h3>{part.title}</h3>
+      {tab === "results" && part && <>
+        {waitingForYou.length > 0 && <section className="matchlist"><h2>Needs you</h2>{waitingForYou.map(edit)}</section>}
+        {parts.length > 1 && <nav className="chips" aria-label="Rounds">{parts.map((x) => <Link key={x.key} href={`${here}?tab=results&round=${x.key}`} aria-current={x === part ? "true" : undefined} scroll={false}>{x.title}</Link>)}</nav>}
+        <section className="matchlist" key={part.key}><div className="ends"><h2>{part.title}</h2><small>{part.list.filter((m) => m.state === "done").length} of {part.list.length} played</small></div>
+          <p className="hint">Tap a match to enter or change its result.</p>
           {ready.filter((m) => !waitingForYou.includes(m)).map((m) => edit(m))}
-          {ready.length < part.list.length && <p>{part.list.length - ready.length} waiting on the round before.</p>}
-          {cup.roundDays > 0 ? ready.some((m) => m.state !== "done") && <ActionForm key={part.key} action={setDeadline.bind(null, id, { stage: part.stage, round: part.r })} submit="Set for the round" tone="btn small line" className="inline"><Field label="Same deadline for every match"><input name="day" type="date" required /></Field></ActionForm>
-            : part.list.some((m) => m.state !== "done") && <ActionForm key={part.key} action={setRoundTime.bind(null, id, part.stage, part.r)} submit="Set for the round" tone="btn small line" className="inline"><Field label="Same kick-off for every match"><input name="playAt" type="datetime-local" /></Field></ActionForm>}
-        </div></>}
+          {ready.length < part.list.length && <p className="hint">{part.list.length - ready.length} more {part.list.length - ready.length === 1 ? "match" : "matches"} waiting on the round before.</p>}
+          {part.list.some((m) => m.state !== "done") && <details className="card fold round-time"><summary>{cup.roundDays > 0 ? "Change the deadline for this round" : "Set one kick-off for this round"}</summary>
+            {cup.roundDays > 0 ? <ActionForm key={part.key} action={setDeadline.bind(null, id, { stage: part.stage, round: part.r })} submit="Set for the round" tone="btn small" className="inline"><Field label="Everyone plays by the end of"><input name="day" type="date" required /></Field></ActionForm>
+              : <ActionForm key={part.key} action={setRoundTime.bind(null, id, part.stage, part.r)} submit="Set for the round" tone="btn small" className="inline"><Field label="Same kick-off for every match"><input name="playAt" type="datetime-local" /></Field></ActionForm>}</details>}
+        </section></>}
 
-      <details className="card fold" open={!drawn}><summary>Players ({approved.length}{pending.length > 0 && `, ${pending.length} waiting`})</summary><div>
-        {pending.length > 0 && <><h3>Waiting for you</h3><ul className="people">{pending.map((e) => <EntryRow key={e.id} e={e} locked={drawn} />)}</ul></>}
-        <h3>Confirmed players</h3>
-        {approved.length ? <ul className="people">{approved.map((e) => <EntryRow key={e.id} e={e} locked={drawn} table={view.days > 0 && view.rounds === 0} />)}</ul> : <p>Nobody yet.</p>}
-        {declined.length > 0 && <details><summary>Declined ({declined.length})</summary><ul className="people">{declined.map((e) => <EntryRow key={e.id} e={e} locked={drawn} />)}</ul></details>}
-        {!drawn && <details><summary>Add a player yourself</summary><ActionForm action={addEntry.bind(null, id)} submit="Add player" reset className="grid2">
+      {tab === "players" && <>
+        {pending.length > 0 && <div className="card"><h3>Waiting for you ({pending.length})</h3><ul className="people">{pending.map(row)}</ul></div>}
+        <div className="card"><h3>In the cup ({approved.length} of {cup.capacity})</h3>
+          {approved.length ? <ul className="people">{approved.map(row)}</ul> : <p>Nobody yet. {cup.status === "open" ? "Share the link so players can enter." : cup.status === "draft" ? "Players can enter once sign-ups are open." : ""}</p>}</div>
+        {!drawn && <details className="card fold"><summary>Add a player yourself</summary><ActionForm action={addEntry.bind(null, id)} submit="Add player" reset className="grid2">
           <Field label="In-game username"><input name="gameName" required maxLength={24} /></Field>
           {owner && <Field label="WhatsApp number" hint="Optional. With country code, like +233 24 123 4567."><input name="phone" type="tel" maxLength={24} /></Field>}</ActionForm></details>}
-      </div></details>
+        {declined.length > 0 && <details className="card fold"><summary>Declined ({declined.length})</summary><ul className="people">{declined.map(row)}</ul></details>}
+      </>}
 
-      <details className="card fold" id="details" open={late}><summary>Edit details</summary><CupForm cup={cup} action={updateCup.bind(null, id)} submit="Save details" /></details>
-
-      {owner && <details className="card fold"><summary>{drawn ? "Undo or delete" : "Delete"}</summary><div><div className="acts">
-        {view.days > 0 && view.rounds > 0 && <ActionButton action={undoKnockout.bind(null, id)} className="btn line" confirm="Remove the knockout and its results?">Undo the knockout</ActionButton>}
-        {drawn && <ActionButton action={undoDraw.bind(null, id)} className="btn line" confirm="Remove the draw and all results?">Undo the draw</ActionButton>}
-        <ActionButton action={deleteCup.bind(null, id)} className="btn line" confirm="Delete this cup for good?">Delete cup</ActionButton>
-      </div><p>Deleting a cup also deletes its entries and phone numbers. It can&apos;t be undone.</p></div></details>}
+      {tab === "settings" && <>
+        <CupForm cup={cup} action={updateCup.bind(null, id)} submit="Save changes" />
+        {owner && <div className="card danger"><h3>{drawn ? "Start again or delete" : "Delete"}</h3><p>{drawn && "Undoing the draw removes every result. "}Deleting also removes the players and their phone numbers. None of this can be undone.</p><div className="acts">
+          {view.days > 0 && view.rounds > 0 && <ActionButton action={undoKnockout.bind(null, id)} className="btn line" confirm="Remove the knockout and its results?">Undo the knockout</ActionButton>}
+          {drawn && <ActionButton action={undoDraw.bind(null, id)} className="btn line" confirm="Remove the draw and all results?">Undo the draw</ActionButton>}
+          <ActionButton action={deleteCup.bind(null, id)} className="btn line" confirm="Delete this cup for good?">Delete cup</ActionButton></div></div>}
+      </>}
     </Organiser>
   );
 }

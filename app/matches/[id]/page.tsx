@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import Back from "@/components/Back";
+import { getMe, runsCups } from "@/lib/auth";
 import { Avatar } from "@/components/Avatar";
 import { LiveRefresh, Share } from "@/components/Live";
 import LiveChat from "@/components/LiveChat";
@@ -51,12 +53,12 @@ export default async function Page(props: Props) {
     <>
       {m.state !== "done" && <LiveRefresh seconds={m.state === "live" ? 15 : 60} />}
       <section className="cuphead plain"><div className="in slim">
-        <p className="meta"><Link href={`/cups/${view.cup.slug}`}>{view.cup.name}</Link><span>{m.label}</span></p>
+        <div className="ends"><Back href={m.stage === "flag" ? "/flag" : `/cups/${view.cup.slug}`}>{m.stage === "flag" ? "The flag" : view.cup.name}</Back><small>{m.label}</small></div>
         <h1 className="tie"><Side m={m} side="home" /><b>{m.homeScore !== null ? `${m.homeScore}–${m.awayScore}` : "v"}</b><Side m={m} side="away" /></h1>
         <p className="center">{m.state === "live" ? <b className="status live">Live</b> : m.state === "done" ? outcome(m) : whenText(m)}</p>
         {stream && <div className="frame"><Player url={stream} title="Match stream" live={m.state !== "done"} /></div>}
         {chat && <LiveChat id={chat} ready={chatReady()} />}
-        <div className="acts">{stream && <a className="btn small line" href={stream} target="_blank" rel="noopener">Open on YouTube</a>}{own && !youtubeId(own.url) && <a className="btn small" href={own.url} target="_blank" rel="noopener">Watch {own.by} live on TikTok</a>}<Share title={`${name(m, "home")} v ${name(m, "away")}`} /></div>
+        <div className="acts">{runsCups(await getMe()) && <Link className="btn small" href={m.stage === "flag" ? "/organiser/flag" : `/organiser/cups/${view.cup.id}?tab=results&match=${m.id}#m${m.id}`}>{m.state === "done" ? "Change the result" : "Enter the result"}</Link>}{stream && <a className="btn small line" href={stream} target="_blank" rel="noopener">Open on YouTube</a>}{own && !youtubeId(own.url) && <a className="btn small" href={own.url} target="_blank" rel="noopener">Watch {own.by} live on TikTok</a>}<Share title={`${name(m, "home")} v ${name(m, "away")}`} /></div>
       </div></section>
       <section className="band"><div className="in slim"><MatchPlan m={m} days={view.cup.roundDays} /><ScorePanel m={m} /><Thread target={{ kind: "match", id: m.id }} path={`/matches/${m.id}`} /></div></section>
     </>

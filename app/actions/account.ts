@@ -142,7 +142,7 @@ export async function deleteAccount(_: FormState, data: FormData): Promise<FormS
     await tx.update(entries).set({ phone: "" }).where(eq(entries.userId, me.id));
     const now = new Date();
     await tx.update(posts).set({ title: "Deleted post", body: "", videoUrl: "", removedAt: now }).where(eq(posts.authorId, me.id));
-    await tx.update(comments).set({ body: "", removedAt: now }).where(eq(comments.authorId, me.id));
+    await tx.update(comments).set({ body: "", sticker: null, removedAt: now }).where(eq(comments.authorId, me.id));
     await tx.delete(users).where(eq(users.id, me.id)); // sessions, votes and notifications go with it
   });
   await endSession();

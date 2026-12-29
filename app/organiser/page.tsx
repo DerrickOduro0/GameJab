@@ -1,4 +1,4 @@
-import { and, count, desc, eq, ne, sql } from "drizzle-orm";
+import { count, desc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { setSample } from "@/app/actions/organiser";
@@ -8,39 +8,37 @@ import { ActionButton } from "@/components/ui";
 import { requireCupStaff } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { realCup } from "@/lib/queries";
-import { isOverdue } from "@/lib/status";
-import { cups, entries, matches, scoreReports, users } from "@/lib/db/schema";
+import { deskJobs } from "@/lib/jobs";
+import { cups, entries, users, type Cup } from "@/lib/db/schema";
 
-const TILES = [
-  ["New cup or league", "Choose a style, size and rules", "/organiser/cups/new"],
-  ["New post", "Share news, then pin it to the top", "/community/new"],
-  ["The flag", "Who holds it, and who's in line", "/organiser/flag"],
-  ["People", "Your team, suspensions, password links", "/organiser/people"],
+const TOOLS = [
+  ["The flag", "Who holds it and who's in line", "/organiser/flag", "M5 3h2v1h12l-3 5 3 5H7v7H5z"],
+  ["People", "Your team, suspensions, password links", "/organiser/people", "M9 5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM2 20c0-4 3-6 7-6s7 2 7 6zM16 5.5a3 3 0 1 1 0 6zM17.5 14c3 .4 4.5 2.5 4.5 6h-4c0-2.500-.8-4.500-2-6z"],
+  ["Reports", "What players have flagged", "/organiser/reports", "M12 3l10 18H2zM11 10v5h2v-5zM11 16.5v2h2v-2z"],
+  ["Highlights", "Videos on the Watch page", "/organiser/videos", "M3 5h18v14H3zM10 8.500v7l6-3.500z"],
+  ["Write a post", "Share news with everyone", "/community/new", "M3 4h18v12h-9l-5 5v-5H3z"],
+  ["Site settings", "Your links and blocked words", "/organiser/settings", "M4 4h16v4H4zM4 10h7v10H4zM13 10h7v10h-7z"],
 ] as const;
 
 export default async function Page() {
   const db = await getDb();
   if (!(await db.select({ id: users.id }).from(users).where(eq(users.role, "organiser")).limit(1)).length) redirect("/organiser/setup");
   const me = await requireCupStaff();
-  const [list, waiting, approved, unsure] = await Promise.all([
+  const [list, approved, jobs] = await Promise.all([
     db.select().from(cups).where(realCup).orderBy(desc(cups.createdAt)),
-    db.select({ cupId: entries.cupId, n: count() }).from(entries).where(eq(entries.status, "pending")).groupBy(entries.cupId),
-    db.select({ cupId: entries.cupId, n: count() }).from(entries).where(eq(entries.status, "approved")).groupBy(entries.cupId),
-    db.select({ cupId: matches.cupId, n: sql<number>`count(*)::int`, bad: sql<boolean>`bool_or(${scoreReports.noShow})` }).from(scoreReports).innerJoin(matches, and(eq(matches.id, scoreReports.matchId), ne(matches.state, "done"))).groupBy(matches.cupId, matches.id),
-  ]);
+    db.select({ cupId: entries.cupId, n: count() }).from(entries).where(eq(entries.status, "approved")).groupBy(entries.cupId), deskJobs(me)]);
   const confirmed = new Map(approved.map((w) => [w.cupId, w.n]));
-  const disputed = new Map<number, number>();
-  for (const u of unsure) if (u.bad || u.n > 1) disputed.set(u.cupId, (disputed.get(u.cupId) ?? 0) + 1);
-  const pending = new Map(waiting.map((w) => [w.cupId, w.n]));
   const hasSample = list.some((c) => c.sample);
+  const active = list.filter((c) => c.status !== "finished"), over = list.filter((c) => c.status === "finished");
+  const note = (c: Cup) => jobs.find((j) => j.cupId === c.id)?.title ?? (c.status === "draft" ? "Only your team can see it" : c.status === "live" ? "Running fine" : undefined);
+  const cards = (some: Cup[]) => <ul className="cups">{some.map((c) => <CupCard key={c.id} cup={c} players={confirmed.get(c.id) ?? 0} href={`/organiser/cups/${c.id}`} note={note(c)} />)}</ul>;
   return (
-    <Organiser title="Dashboard">
-      <ul className="tiles">{TILES.map(([title, text, href]) => <li key={title}><Link href={href}><h3>{title}</h3><p>{text}</p></Link></li>)}</ul>
-      <h2>Cups</h2>
-      {list.length ? <ul className="cups">{list.map((cup) => {
-        const wait = pending.get(cup.id), calls = disputed.get(cup.id);
-        return <CupCard key={cup.id} cup={cup} players={confirmed.get(cup.id) ?? 0} href={`/organiser/cups/${cup.id}`} note={calls ? `${calls} ${calls === 1 ? "score needs" : "scores need"} you` : isOverdue(cup) ? "Past its start time" : wait ? `${wait} waiting for you to confirm` : "Nothing waiting"} />;
-      })}</ul> : <div className="card"><p>No cups yet. Create your first one, open sign-ups, and share the link.</p></div>}
+    <Organiser title="Dashboard" actions={<Link className="btn" href="/organiser/cups/new">New cup</Link>}>
+      <section><h2>Needs you</h2>{jobs.length ? <ul className="jobs">{jobs.map((j) => <li key={j.href + j.title}><Link href={j.href}><span><b>{j.title}</b><small>{j.text}</small></span><i>{j.label}</i></Link></li>)}</ul> : <p className="calm">Nothing right now. You&apos;re all caught up.</p>}</section>
+      <section><h2>Your cups</h2>
+        {active.length ? cards(active) : <p className="calm">{list.length ? "No cup is running. Start the next one." : "No cups yet. Create your first one, open sign-ups, and share the link."}</p>}
+        {over.length > 0 && <details className="card fold"><summary>Finished cups ({over.length})</summary>{cards(over)}</details>}</section>
+      <section><h2>Everything else</h2><ul className="tools-list">{TOOLS.filter(([, , href]) => href !== "/organiser/settings" || me.role === "organiser").map(([title, text, href, d]) => <li key={title}><Link href={href}><svg viewBox="0 0 24 24" aria-hidden><path d={d} fillRule="evenodd" /></svg><span><b>{title}</b><small>{text}</small></span></Link></li>)}</ul></section>
       {process.env.NODE_ENV !== "production" && me.role === "organiser" && <div className="card"><h3>Sample data</h3>
         <p>Fills the site with made-up players, posts, comments and three cups, so you can try everything. Your own data is left alone. This box doesn&apos;t appear on the live site.</p>
         <div className="acts"><ActionButton action={setSample.bind(null, true)} className="btn">{hasSample ? "Start the sample again" : "Add sample data"}</ActionButton>

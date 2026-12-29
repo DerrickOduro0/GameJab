@@ -4,6 +4,7 @@ import { isTopic, TOPICS } from "@/lib/forms";
 import { youtubeId } from "@/lib/video";
 import { Ago, Author, TopicIcon } from "./Bits";
 import { Share } from "./Live";
+import React from "./React";
 import Vote from "./Vote";
 
 export function TopicTag({ topic }: { topic: string }) {
@@ -28,9 +29,11 @@ export default function PostCard({ post }: { post: PostView }) {
         </div>
         {yt && <span className="thumb"><img src={`https://i.ytimg.com/vi/${yt}/mqdefault.jpg`} alt="" loading="lazy" width={320} height={180} /><svg viewBox="0 0 64 64" aria-hidden><circle cx="32" cy="32" r="30" /><path d="M26 20l20 12-20 12z" /></svg></span>}
       </div>
+      {post.reactions.length > 0 && <React kind="post" id={post.id} list={post.reactions} off={post.locked} part="chips" />}
       <div className="does">
         <Vote kind="post" id={post.id} score={post.score} voted={post.voted} />
         <Link className="do" href={`${href}#comments`}><TalkIcon />{post.replies === 0 ? "Comment" : `${post.replies} ${post.replies === 1 ? "comment" : "comments"}`}</Link>
+        <React kind="post" id={post.id} list={post.reactions} off={post.locked} part="add" />
         <Share title={post.title} path={href} className="do" />
       </div>
     </article>

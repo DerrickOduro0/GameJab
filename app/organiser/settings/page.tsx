@@ -9,7 +9,7 @@ export default async function Page() {
   await requireOrganiser();
   const s = await getSettings();
   return (
-    <Organiser title="Settings">
+    <Organiser title="Site settings">
       <ActionForm action={saveSettings} submit="Save settings" className="card">
         <h3>Your links</h3>
         <Field label="YouTube channel"><input name="youtubeUrl" type="url" placeholder="https://www.youtube.com/@" defaultValue={s.youtubeUrl} /></Field>

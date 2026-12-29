@@ -37,8 +37,8 @@ export function Countdown({ to, late = "Kick-off is due", label = "Time to kick-
   );
 }
 
-export function Share({ title, path, className = "btn ghost" }: { title: string; path?: string; className?: string }) {
-  const [note, setNote] = useState("Share");
+export function Share({ title, path, className = "btn ghost", label = "Share" }: { title: string; path?: string; className?: string; label?: string }) {
+  const [note, setNote] = useState(label);
   return (
     <button type="button" className={className} onClick={async () => {
       const url = path ? location.origin + path : location.href.split("#")[0];
@@ -46,7 +46,7 @@ export function Share({ title, path, className = "btn ghost" }: { title: string;
         if (navigator.share) return await navigator.share({ title, url });
         await navigator.clipboard.writeText(url);
         setNote("Link copied");
-        setTimeout(() => setNote("Share"), 2500);
+        setTimeout(() => setNote(label), 2500);
       } catch {}
     }}>{note}</button>
   );

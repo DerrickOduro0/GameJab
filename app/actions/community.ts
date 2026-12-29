@@ -4,10 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isStaff, overLimit, requireUser, safePath, type Me } from "@/lib/auth";
 import { getDb, type Tx } from "@/lib/db";
-import { blocks, comments, cups, entries, matches, notifications, posts, reports, users, votes } from "@/lib/db/schema";
+import { blocks, comments, cups, entries, matches, notifications, posts, reactions, reports, users, votes } from "@/lib/db/schema";
 import { commentBody, done, fail, fields, firstError, postForm, REASONS, type FormState } from "@/lib/forms";
 import { forgetComment, notify, notifyChat } from "@/lib/notify";
 import { getSettings } from "@/lib/queries";
+import { isReaction, isSticker, REACTIONS, STICKERS } from "@/lib/stickers";
 import { isNew, textProblem } from "@/lib/safety";
 import { videoProblem } from "@/lib/video-check";
 
@@ -79,10 +80,13 @@ async function audience(tx: Tx, { kind, id }: Target) {
 
 export async function addComment(target: Target, parentId: number | null, _: FormState, data: FormData): Promise<FormState> {
   const me = await requireUser();
-  const body = commentBody.safeParse(data.get("body") ?? "");
-  if (!body.success) return firstError(body.error);
+  const picked = data.get("sticker"), sticker = isSticker(picked) ? picked : null;
+  if (picked && !sticker) return fail("That sticker is gone. Pick another.");
+  const body = sticker ? { data: "" } : commentBody.safeParse(data.get("body") ?? "");
+  if ("error" in body && body.error) return firstError(body.error);
+  const words = body.data ?? "";
   if (!isId(target?.id) || !["post", "cup", "match"].includes(target.kind) || (parentId !== null && !isId(parentId))) return fail("That discussion is gone.");
-  const bad = await problem(body.data, me);
+  const bad = sticker ? null : await problem(words, me);
   if (bad) return fail(bad);
   if (!isStaff(me) && (await overLimit(`comment:${me.id}`, isNew(me) ? 10 : 30, 10))) return fail("You're commenting quickly. Take a short break.");
   const column = { post: comments.postId, cup: comments.cupId, match: comments.matchId }[target.kind];
@@ -97,12 +101,12 @@ export async function addComment(target: Target, parentId: number | null, _: For
       parentAuthor = parent.authorId;
     }
     const [row] = await tx.insert(comments).values({
-      authorId: me.id, body: body.data, parentId,
+      authorId: me.id, body: words, sticker, parentId,
       postId: target.kind === "post" ? target.id : null, cupId: target.kind === "cup" ? target.id : null, matchId: target.kind === "match" ? target.id : null,
     }).returning({ id: comments.id });
     const deaf = new Set([me.id, ...(await tx.select({ id: blocks.userId }).from(blocks).where(eq(blocks.blockedId, me.id))).map((b) => b.id)]);
     const href = `${about.href}#c${row.id}`;
-    const line = body.data.replace(/\s+/g, " "), said = `${me.username}: “${line.length > 90 ? `${line.slice(0, 89).trimEnd()}…` : line}”`;
+    const line = words.replace(/\s+/g, " "), said = sticker ? `${me.username} sent a sticker: ${STICKERS[sticker]}` : `${me.username}: “${line.length > 90 ? `${line.slice(0, 89).trimEnd()}…` : line}”`;
     if (parentAuthor && !deaf.has(parentAuthor)) await notify(tx, [parentAuthor], `${me.username} replied to you${target.kind === "post" ? "" : ` in ${about.title}`}. ${said}`, href, "social");
     if (target.kind !== "post") {
       const others = (await audience(tx, target)).filter((id) => id !== parentAuthor && !deaf.has(id));
@@ -118,7 +122,7 @@ export async function addComment(target: Target, parentId: number | null, _: For
 export async function deleteComment(id: number): Promise<FormState> {
   const me = await requireUser();
   if (isId(id)) await (await getDb()).transaction(async (tx) => {
-    const gone = await tx.update(comments).set({ body: "", removedAt: new Date() }).where(and(eq(comments.id, id), eq(comments.authorId, me.id))).returning({ id: comments.id });
+    const gone = await tx.update(comments).set({ body: "", sticker: null, removedAt: new Date() }).where(and(eq(comments.id, id), eq(comments.authorId, me.id))).returning({ id: comments.id });
     if (gone.length) await forgetComment(tx, id);
   });
   refresh();
@@ -137,6 +141,34 @@ export async function vote(kind: "post" | "comment", id: number, from = "/commun
     const gone = await tx.delete(votes).where(and(eq(column, id), eq(votes.userId, me.id))).returning({ id: votes.id });
     if (!gone.length) await tx.insert(votes).values(kind === "post" ? { userId: me.id, postId: id } : { userId: me.id, commentId: id });
     await tx.update(table).set({ score: sql`${table.score} + ${gone.length ? -1 : 1}` }).where(eq(table.id, id));
+  });
+  refresh();
+  return done("");
+}
+
+// One reaction each on a post or a message. The writer sees it in their bell, without a phone alert.
+export async function react(kind: "post" | "comment", id: number, pick: string, from = "/community"): Promise<FormState> {
+  const me = await requireUser(safePath(from));
+  if (!isId(id) || (kind !== "post" && kind !== "comment") || !isReaction(pick)) return fail("That's gone.");
+  if (await overLimit(`react:${me.id}`, 150, 10)) return fail("Slow down a little.");
+  await (await getDb()).transaction(async (tx) => {
+    const [table, column, value] = kind === "post" ? [posts, reactions.postId, { postId: id }] as const : [comments, reactions.commentId, { commentId: id }] as const;
+    const [row] = await tx.select({ authorId: table.authorId }).from(table).where(and(eq(table.id, id), isNull(table.removedAt))).for("update");
+    if (!row) return;
+    const [old] = await tx.delete(reactions).where(and(eq(column, id), eq(reactions.userId, me.id))).returning({ kind: reactions.kind });
+    if (old?.kind === pick) return;
+    await tx.insert(reactions).values({ ...value, userId: me.id, kind: pick });
+    if (old || !row.authorId || row.authorId === me.id) return;
+    if ((await tx.select({ id: blocks.userId }).from(blocks).where(and(eq(blocks.blockedId, me.id), eq(blocks.userId, row.authorId)))).length) return;
+    let href = `/community/${id}`;
+    if (kind === "comment") {
+      const [c] = await tx.select({ postId: comments.postId, matchId: comments.matchId, slug: cups.slug }).from(comments).leftJoin(cups, eq(cups.id, comments.cupId)).where(eq(comments.id, id));
+      href = `${c.postId ? `/community/${c.postId}` : c.matchId ? `/matches/${c.matchId}` : `/cups/${c.slug}?view=chat`}#c${id}`;
+    }
+    // One unread line for each message, however many people react.
+    await tx.delete(notifications).where(and(eq(notifications.userId, row.authorId), eq(notifications.kind, "react"), eq(notifications.href, href), isNull(notifications.readAt)));
+    const others = (await tx.select({ id: reactions.id }).from(reactions).where(eq(column, id))).length - 1;
+    await tx.insert(notifications).values({ userId: row.authorId, kind: "react", href, text: `${me.username}${others > 0 ? ` and ${others} ${others === 1 ? "other" : "others"}` : ""} reacted ${REACTIONS[pick]} to your ${kind === "post" ? "post" : "message"}.` });
   });
   refresh();
   return done("");

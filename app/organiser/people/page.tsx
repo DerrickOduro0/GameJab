@@ -22,22 +22,23 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ q
   return (
     <Organiser title="People">
       <form className="search" role="search"><input name="q" type="search" defaultValue={search} placeholder="Find a username" aria-label="Find a username" /><button className="btn small">Search</button></form>
+      <p className="hint">Tap someone to see what you can do.</p>
       <div className="card">{!list.length && <p>Nobody matches that.</p>}{list.map((u) => (
         <details className="editor" key={u.id} open={list.length === 1}>
           <summary><span>{u.username}</span><small>{isBanned(u) ? "suspended" : u.role === "player" ? u.gameName || "player" : ROLES[u.role]}, joined <Ago date={u.createdAt} /></small></summary>
-          <div className="acts"><Link className="btn small line" href={`/players/${u.username}`}>Profile</Link>
+          <div className="opens"><Link className="btn small line" href={`/players/${u.username}`}>Profile</Link>
             {me.role === "organiser" && u.role !== "organiser" && <>
               <ActionButton className="btn small line" action={makeResetLink.bind(null, u.id)} confirm="Make a new link?">Password reset link</ActionButton></>}
-            {isBanned(u) && <ActionButton action={unban.bind(null, u.id)}>Lift the suspension</ActionButton>}</div>
-          {me.role === "organiser" && u.role !== "organiser" && !isBanned(u) && <ActionForm key={u.role} action={setRole.bind(null, u.id)} submit="Save role" tone="btn small" className="role-form">
+            {isBanned(u) && <ActionButton action={unban.bind(null, u.id)}>Lift the suspension</ActionButton>}
+          {me.role === "organiser" && u.role !== "organiser" && !isBanned(u) && <details><summary>Change role</summary><ActionForm key={u.role} action={setRole.bind(null, u.id)} submit="Save role" tone="btn small" className="role-form">
             <Field label="Role" hint="A moderator removes posts and suspends players. A co-organiser does that and runs cups too, but can't see phone numbers, delete a cup or change roles and settings."><select name="role" defaultValue={u.role}><option value="player">Player</option><option value="moderator">Moderator</option><option value="co_organiser">Co-organiser</option></select></Field>
-          </ActionForm>}
+          </ActionForm></details>}
           {isBanned(u) ? <p>{u.bannedUntil!.getFullYear() > 9000 ? "Banned for good." : `Suspended until ${formatWhen(u.bannedUntil!)}.`} {u.banReason}</p>
-            : u.id !== me.id && (u.role === "player" || (me.role === "organiser" && u.role !== "organiser")) && <ActionForm action={ban.bind(null, u.id)} submit="Suspend" tone="btn small" className="grid2">
+            : u.id !== me.id && (u.role === "player" || (me.role === "organiser" && u.role !== "organiser")) && <details><summary>Suspend</summary><ActionForm action={ban.bind(null, u.id)} submit="Suspend" tone="btn small" className="grid2">
               <Field label="How long"><select name="length" defaultValue="1"><option value="1">1 day</option><option value="7">7 days</option><option value="30">30 days</option><option value="forever">For good</option></select></Field>
               <Field label="Reason" hint="They see this when they try to sign in."><input name="reason" maxLength={200} /></Field>
               <label className="tick"><input type="checkbox" name="wipe" /> <span>Also remove all their posts and comments</span></label>
-            </ActionForm>}
+            </ActionForm></details>}</div>
         </details>
       ))}</div>
     </Organiser>

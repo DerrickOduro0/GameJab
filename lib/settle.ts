@@ -79,7 +79,7 @@ async function settle(tx: Tx, cupId: number, id: number) {
   } else {
     await tx.update(matches).set({ chasedAt: new Date() }).where(eq(matches.id, id));
     const why = said.length ? "only has one side's word" : !m.extended && !ready.length ? "wasn't played and neither player was ready" : "wasn't played";
-    await notify(tx, await staffIds(tx), `${home.name} v ${away.name} in ${cup.name} ${why}. The deadline has passed, so please decide it.`, m.stage === "flag" ? "/organiser/flag" : `/organiser/cups/${cupId}`);
+    await notify(tx, await staffIds(tx), `${home.name} v ${away.name} in ${cup.name} ${why}. The deadline has passed, so please decide it.`, m.stage === "flag" ? "/organiser/flag" : `/organiser/cups/${cupId}?tab=results&match=${m.id}`);
   }
 }
 

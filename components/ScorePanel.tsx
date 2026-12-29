@@ -7,8 +7,10 @@ import { entries, scoreReports } from "@/lib/db/schema";
 import type { MatchView } from "@/lib/queries";
 import { sameScore, sayScore } from "@/lib/results";
 import { name } from "./Match";
+import { Crest } from "./Crest";
+import ScoreInput from "./ScoreInput";
 import ShotInput from "./ShotInput";
-import { ActionForm, Field } from "./ui";
+import { ActionForm } from "./ui";
 
 // On the match page, for the two players only.
 export default async function ScorePanel({ m }: { m: MatchView }) {
@@ -26,8 +28,6 @@ export default async function ScorePanel({ m }: { m: MatchView }) {
   if (!m.dueAt && m.playAt && m.state !== "live" && m.playAt.getTime() > Date.now()) return <div className="card"><h3>Report the score</h3><p>Come back here after kick-off. Streaming it? <Link href={`/watch/live?match=${m.id}`}>Add your stream</Link></p></div>;
 
   const action = reportScore.bind(null, m.id);
-  const box = (field: string, label: string, value: number | null | undefined, required = false) =>
-    <Field label={label}><input name={field} type="number" min={0} max={99} inputMode="numeric" required={required} defaultValue={value ?? ""} /></Field>;
   return (
     <div className="card score">
       <h3>{theirs && !mine ? `${rival} reported ${sayScore(theirs)}` : mine ? `You reported ${sayScore(mine)}` : "Report the score"}</h3>
@@ -40,9 +40,8 @@ export default async function ScorePanel({ m }: { m: MatchView }) {
       {!mine && !theirs && <p>{m.stage === "flag" && "A draw keeps the flag where it is. "}It counts once {rival} agrees. Streaming it? <Link href={`/watch/live?match=${m.id}`}>Add your stream</Link></p>}
       <div className="opens">
       <details className={theirs || mine ? undefined : "main"} open={!mine && !theirs && !m.dueAt}><summary>{mine ? "Change what I reported" : theirs ? "That's not right" : "Enter the score"}</summary>
-        <ActionForm key={JSON.stringify(mine ?? null)} action={action} submit="Send the score" className="grid2">
-          {box("home", `${name(m, "home")} goals`, mine?.home, true)}{box("away", `${name(m, "away")} goals`, mine?.away, true)}
-          {m.stage === "ko" && <>{box("homePens", "Penalties, if level", mine?.homePens)}{box("awayPens", "Penalties, if level", mine?.awayPens)}</>}
+        <ActionForm key={JSON.stringify(mine ?? null)} action={action} submit="Send the score" className="result">
+          <ScoreInput knockout={m.stage === "ko"} home={{ name: name(m, "home"), crest: <Crest name={m.home!.name} look={m.home!.look} size={34} />, goals: mine?.home, pens: mine?.homePens }} away={{ name: name(m, "away"), crest: <Crest name={m.away!.name} look={m.away!.look} size={34} />, goals: mine?.away, pens: mine?.awayPens }} />
           <ShotInput required={!mine?.hasShot} hint={mine?.hasShot ? "Leave this empty to keep the one you sent." : "Take it on the full-time screen. Only you, your opponent and the organiser can see it."} />
         </ActionForm>
       </details>

@@ -53,7 +53,7 @@ export async function reportScore(matchId: number, _: FormState, data: FormData)
     const row = { ...said, shot: picture, createdAt: new Date() };
     await tx.insert(scoreReports).values({ matchId, userId: me.id, ...row }).onConflictDoUpdate({ target: [scoreReports.matchId, scoreReports.userId], set: row });
     const organisers = (await tx.select({ id: users.id }).from(users).where(inArray(users.role, ["organiser", "co_organiser"]))).map((u) => u.id);
-    const desk = m.stage === "flag" ? "/organiser/flag" : `/organiser/cups/${m.cupId}`;
+    const desk = m.stage === "flag" ? "/organiser/flag" : `/organiser/cups/${m.cupId}?tab=results&match=${m.id}`;
 
     if (agreed) {
       const saved = await recordResult(tx, m.cupId, matchId, { kind: "score", home: home!, away: away!, homePens: said.homePens, awayPens: said.awayPens }, { userId: me.id, how: "both players agreed" });

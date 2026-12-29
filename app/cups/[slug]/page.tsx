@@ -9,13 +9,14 @@ import { groupColour } from "@/lib/shape";
 import Register from "@/components/Register";
 import Thread from "@/components/Thread";
 import Link from "next/link";
+import Back from "@/components/Back";
 import Halves from "@/components/Halves";
 import { CupArt } from "@/components/Bits";
 import OnAir from "@/components/OnAir";
 import { listLive } from "@/lib/streams";
 import { Crest } from "@/components/Crest";
 import Standings, { Key } from "@/components/Standings";
-import { getMe } from "@/lib/auth";
+import { getMe, runsCups } from "@/lib/auth";
 import { isBye } from "@/lib/cup";
 import { explain } from "@/lib/league";
 import { formatWhen } from "@/lib/format";
@@ -54,9 +55,9 @@ export default async function CupPage({ params, searchParams }: Props) {
     <>
       <LiveRefresh seconds={cup.status === "live" ? 15 : 60} />
       <section className="cuphead"><CupArt name={cup.name} done={cup.status === "finished"} /><div className="in headline">
-        <div><span className={`status ${cup.status}`}>{STATUS[cup.status]}</span><h1>{cup.name}</h1>
+        <div><Back href="/cups">Cups</Back><span className={`status ${cup.status}`}>{STATUS[cup.status]}</span><h1>{cup.name}</h1>
           <p>{champion && cup.status === "finished" ? `Won by ${champion.name}` : `${players.length} of ${cup.capacity} players`}{cup.prize && `, prize: ${cup.prize}`}{cup.sample && ", sample data"}</p></div>
-        {open && tab !== "info" ? <Link className="btn small" href={`${here}#enter`}>Enter</Link> : <Share title={cup.name} className="btn small ghost" />}
+        {open && tab !== "info" ? <Link className="btn small" href={`${here}#enter`}>Enter</Link> : !runsCups(me) && <Share title={cup.name} className="btn small ghost" />}{runsCups(me) && <Link className="btn small ghost" href={`/organiser/cups/${cup.id}`}>Manage</Link>}
       </div></section>
       <div className="cuptabs"><Halves links={tabs.map(([k, label]) => [k === tabs[0][0] ? here : `${here}?view=${k}`, label])} on={tab === tabs[0][0] ? here : `${here}?view=${tab}`} /></div>
       {showing && tab !== "chat" && tab !== "info" && <section className="band"><div className="in"><OnAir live={showing} /></div></section>}

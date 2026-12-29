@@ -19,7 +19,7 @@ export default async function Page() {
   const [view, said, log] = cup ? await Promise.all([viewCup(cup), listSaid(cup.id), listLog(cup.id)]) : [null, [], []];
   const games = view?.matches.toReversed().slice(0, 12) ?? [];
   return (
-    <Organiser title="The flag" actions={flag.started && <Link href="/flag">See it on the site</Link>}>
+    <Organiser title="The flag" actions={flag.started && <Link className="btn small line" href="/flag">View page</Link>}>
       <div className="card next"><p>{flag.holder ? <><b>{flag.holder.name}</b> has held it for {heldFor(flag.holder.since)}, with {defended(flag.holder.defences)}.{flag.paused && " Challenges are paused."}</> : flag.started ? "Nobody holds it now. Choose who gets it next." : "Give the flag to a player to start. From then on, whoever beats them takes it."}</p>
         {flag.holder && <div className="acts"><ActionButton className="btn small line" action={pauseFlag.bind(null, !flag.paused)}>{flag.paused ? "Open challenges" : "Pause challenges"}</ActionButton></div>}</div>
       <ActionForm action={giveFlag} submit={flag.holder ? "Hand it over" : "Give the flag"} reset className="card">

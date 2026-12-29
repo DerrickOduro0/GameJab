@@ -5,10 +5,12 @@ import { deletePost } from "@/app/actions/community";
 import { setPostFlag, setRemoved } from "@/app/actions/moderation";
 import { Ago, Author } from "@/components/Bits";
 import { Share } from "@/components/Live";
+import React from "@/components/React";
 import Report from "@/components/Report";
 import Thread from "@/components/Thread";
 import { ActionButton } from "@/components/ui";
 import Video from "@/components/Video";
+import Back from "@/components/Back";
 import Vote from "@/components/Vote";
 import { getMe, isStaff } from "@/lib/auth";
 import { getPost } from "@/lib/community";
@@ -33,13 +35,14 @@ export default async function Page(props: Props) {
   const mine = me !== null && me.id === post.authorId;
   return (
     <section className="band page"><div className="in slim">
-      <p className="meta"><Link className="link" href="/community">‹ Back to Community</Link><TopicTag topic={post.topic} /></p>
+      <div className="ends"><Back href="/community">Community</Back><TopicTag topic={post.topic} /></div>
       <article className="full">
         {post.removedAt && <p className="tag">Removed from the site. Only staff can see it.</p>}
         <p className="meta"><Author name={post.author} role={post.role} look={post.look} /><Ago date={post.createdAt} />{post.editedAt && <span>edited</span>}{post.pinned && <b className="pin">Pinned</b>}</p>
         <h1>{post.title}</h1>
         {post.body && <p className="body">{post.body}</p>}
         {post.videoUrl && <Video url={post.videoUrl} title={post.title} />}
+        <React kind="post" id={post.id} list={post.reactions} off={post.locked || post.removedAt !== null} />
         <div className="does">
           <Vote kind="post" id={post.id} score={post.score} voted={post.voted} off={post.removedAt !== null} />
           <a className="do" href="#comments"><TalkIcon />Comment</a>

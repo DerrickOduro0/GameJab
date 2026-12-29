@@ -222,6 +222,7 @@ export const comments = pgTable("comments", {
   matchId: integer("match_id").references(() => matches.id, { onDelete: "cascade" }),
   parentId: integer("parent_id").references((): AnyPgColumn => comments.id, { onDelete: "cascade" }),
   body: text("body").notNull(),
+  sticker: text("sticker"), // a key from lib/stickers.ts, sent instead of words
   score: integer("score").notNull().default(0),
   removedAt: when("removed_at"),
   createdAt: createdAt(),
@@ -238,6 +239,17 @@ export const votes = pgTable("votes", {
 }, (t) => [
   check("votes_one_target", sql`num_nonnulls(${t.postId}, ${t.commentId}) = 1`),
   uniqueIndex("votes_post").on(t.postId, t.userId), uniqueIndex("votes_comment").on(t.commentId, t.userId),
+]);
+
+export const reactions = pgTable("reactions", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  postId: integer("post_id").references(() => posts.id, { onDelete: "cascade" }),
+  commentId: integer("comment_id").references(() => comments.id, { onDelete: "cascade" }),
+  kind: text("kind").notNull(),
+}, (t) => [
+  check("reactions_one_target", sql`num_nonnulls(${t.postId}, ${t.commentId}) = 1`),
+  uniqueIndex("reactions_post").on(t.postId, t.userId), uniqueIndex("reactions_comment").on(t.commentId, t.userId), index("reactions_user").on(t.userId),
 ]);
 
 export const reports = pgTable("reports", {

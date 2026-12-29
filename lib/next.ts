@@ -1,13 +1,12 @@
 import "server-only";
-import { and, count, eq, inArray, ne, or } from "drizzle-orm";
-import { deskFor, runsCups, type Me } from "./auth";
-import { openReports } from "./community";
+import { and, eq, inArray, ne, or } from "drizzle-orm";
+import { deskFor, type Me } from "./auth";
 import { getDb } from "./db";
 import { cups, entries, matches, plans, scoreReports } from "./db/schema";
+import { deskJobs } from "./jobs";
 import { lastDay } from "./days";
 import { formatDay, formatWhen } from "./format";
 import { sameScore, sayScore } from "./results";
-import { isOverdue } from "./status";
 
 export type Step = { title: string; text: string; href: string; label: string; urgent?: boolean };
 
@@ -48,21 +47,7 @@ export async function nextSteps(me: Me): Promise<Step[]> {
       else steps.push({  urgent: true, title: `Play ${rival}`, text: "Find them in eFootball by username. Then report the score.", href, label: "Report the score" });
     }
   }
-  if (runsCups(me)) {
-    const [waiting, filled] = await Promise.all([
-      db.select({ cupId: entries.cupId, n: count() }).from(entries).innerJoin(cups, and(eq(cups.id, entries.cupId), inArray(cups.status, ["open", "closed"]))).where(eq(entries.status, "pending")).groupBy(entries.cupId),
-      db.select({ cup: cups, n: count(entries.id) }).from(cups).leftJoin(entries, and(eq(entries.cupId, cups.id), eq(entries.status, "approved"))).where(and(inArray(cups.status, ["open", "closed"]), eq(cups.sample, false))).groupBy(cups.id),
-    ]);
-    for (const { cup, n } of filled) {
-      const href = `/organiser/cups/${cup.id}`, wait = waiting.find((w) => w.cupId === cup.id)?.n ?? 0;
-      if (wait) steps.push({  urgent: true, title: `${wait} ${wait === 1 ? "player is" : "players are"} waiting`, text: `Confirm who's in for ${cup.name}.`, href, label: "Confirm players" });
-      else if (isOverdue(cup)) steps.push({  urgent: true, title: `${cup.name} is past its start time`, text: n > 1 ? `${n} players are ready. Make the draw, or choose a new date.` : `${n === 1 ? "Only 1 player is" : "No players are"} confirmed. Choose a new date and share the link.`, href, label: n > 1 ? "Sort it out" : "Choose a date" });
-    }
-  }
-  if (deskFor(me)) {
-    const reports = await openReports();
-    if (reports) steps.push({  urgent: true, title: `${reports} ${reports === 1 ? "report" : "reports"} to look at`, text: "A player has flagged something.", href: "/organiser/reports", label: "Open reports" });
-  }
+  if (deskFor(me)) for (const j of await deskJobs(me)) steps.push({ urgent: true, title: j.title, text: j.text, href: j.href, label: j.label });
 
   // Anything urgent, or else the next match. The rest of the site already shows everything else.
   const urgent = steps.filter((s) => s.urgent);

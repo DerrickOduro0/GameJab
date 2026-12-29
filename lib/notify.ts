@@ -27,4 +27,4 @@ export async function notifyChat(tx: Tx, userIds: (number | null)[], room: { nam
 }
 
 // When a comment goes, so do the alerts that quote it.
-export const forgetComment = (tx: Pick<Tx, "delete">, id: number) => tx.delete(notifications).where(and(inArray(notifications.kind, ["social", "chat"]), sql`split_part(${notifications.href}, '#', 2) = ${`c${id}`}`));
+export const forgetComment = (tx: Pick<Tx, "delete">, id: number) => tx.delete(notifications).where(and(inArray(notifications.kind, ["social", "chat", "react"]), sql`split_part(${notifications.href}, '#', 2) = ${`c${id}`}`));

@@ -1,10 +1,11 @@
 import "server-only";
-import { and, asc, count, desc, eq, ilike, isNull, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, ilike, isNull, ne, notInArray, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { cache } from "react";
 import { getDb } from "./db";
-import { blocks, comments, cups, entries, matches, notifications, posts, reports, users, votes } from "./db/schema";
+import { blocks, comments, cups, entries, matches, notifications, posts, reactions, reports, users, votes } from "./db/schema";
 import { getMe } from "./auth";
 import type { Topic } from "./forms";
+import type { Reacted } from "./stickers";
 import type { Look } from "./look";
 import type { Target } from "@/app/actions/community";
 
@@ -19,6 +20,7 @@ const postFields = {
   removedAt: posts.removedAt, editedAt: posts.editedAt, createdAt: posts.createdAt, authorId: posts.authorId, author: users.username, role: users.role, look: users.look,
   replies: sql<number>`(select count(*)::int from ${comments} c where c.post_id = ${posts.id} and c.removed_at is null)`,
 };
+const reacted = (column: "post_id" | "comment_id", row: SQL | AnyColumn, me: number) => sql<Reacted>`coalesce((select json_agg(json_build_object('kind', x.kind, 'n', x.n, 'mine', x.mine) order by x.n desc, x.kind) from (select r.kind, count(*)::int as n, bool_or(r.user_id = ${me}) as mine from ${reactions} r where r.${sql.raw(column)} = ${row} group by r.kind) x), '[]'::json)`;
 const voted = async () => {
   const me = await getMe();
   return sql<boolean>`${me ? sql`exists (select 1 from ${votes} v where v.post_id = ${posts.id} and v.user_id = ${me.id})` : sql`false`}`;
@@ -37,18 +39,18 @@ export async function listPosts({ sort = "hot", topic, search, authorId, page = 
   // Hot: each tenfold jump in upvotes is worth about 12 hours of being newer.
   const hot = sql`log(greatest(${posts.score} + 1, 1)::numeric) + extract(epoch from ${posts.createdAt}) / 43200 desc`;
   const order = sort === "new" ? [desc(posts.createdAt)] : sort === "top" ? [desc(posts.score), desc(posts.createdAt)] : [hot];
-  const rows = await (await getDb()).select({ ...postFields, voted: await voted() }).from(posts).leftJoin(users, eq(users.id, posts.authorId))
+  const rows = await (await getDb()).select({ ...postFields, voted: await voted(), reactions: reacted("post_id", posts.id, (await getMe())?.id ?? 0) }).from(posts).leftJoin(users, eq(users.id, posts.authorId))
     .where(and(...where)).orderBy(...(authorId || search ? [] : [desc(posts.pinned)]), ...order, desc(posts.id)).limit(limit + 1).offset((page - 1) * limit);
   return { posts: rows.slice(0, limit), more: rows.length > limit };
 }
 export type PostView = Awaited<ReturnType<typeof listPosts>>["posts"][number];
 
 export const getPost = cache(async (id: number): Promise<PostView | null> => {
-  const [row] = await (await getDb()).select({ ...postFields, voted: await voted() }).from(posts).leftJoin(users, eq(users.id, posts.authorId)).where(eq(posts.id, id));
+  const [row] = await (await getDb()).select({ ...postFields, voted: await voted(), reactions: reacted("post_id", posts.id, (await getMe())?.id ?? 0) }).from(posts).leftJoin(users, eq(users.id, posts.authorId)).where(eq(posts.id, id));
   return row ?? null;
 });
 
-export type CommentView = { id: number; parentId: number | null; body: string; score: number; removed: boolean; createdAt: Date; authorId: number | null; author: string | null; role: string | null; look: Look | null; voted: boolean; replies: CommentView[] };
+export type CommentView = { id: number; parentId: number | null; body: string; score: number; removed: boolean; createdAt: Date; authorId: number | null; author: string | null; role: string | null; look: Look | null; voted: boolean; sticker: string | null; reactions: Reacted; replies: CommentView[] };
 
 export async function getThread({ kind, id }: Target) {
   const me = await getMe();
@@ -57,18 +59,18 @@ export async function getThread({ kind, id }: Target) {
   const mine = me ? sql<boolean>`exists (select 1 from ${votes} v where v.comment_id = ${comments.id} and v.user_id = ${me.id})` : sql<boolean>`false`;
   const rows = await (await getDb()).select({
     id: comments.id, parentId: comments.parentId, body: comments.body, score: comments.score, removedAt: comments.removedAt, createdAt: comments.createdAt,
-    authorId: comments.authorId, author: users.username, role: users.role, look: users.look, voted: mine,
+    authorId: comments.authorId, author: users.username, role: users.role, look: users.look, voted: mine, sticker: comments.sticker, reactions: reacted("comment_id", comments.id, me?.id ?? 0),
   }).from(comments).leftJoin(users, eq(users.id, comments.authorId)).where(eq(column, id)).orderBy(asc(comments.createdAt), asc(comments.id)).limit(1000);
   const all = new Map<number, CommentView>(rows.map(({ removedAt, ...r }) => {
     const removed = removedAt !== null || hidden.has(r.authorId ?? 0);
-    return [r.id, { ...r, removed, ...(removed ? { body: "", author: null, authorId: null } : {}), replies: [] }];
+    return [r.id, { ...r, removed, ...(removed ? { body: "", sticker: null, author: null, authorId: null } : {}), replies: [] }];
   }));
   const top: CommentView[] = [];
   for (const c of all.values()) (c.parentId ? all.get(c.parentId)?.replies : top)?.push(c);
   // A removed comment stays as a gap only while something is under it.
   const tidy = (list: CommentView[]): CommentView[] =>
-    list.map((c) => ({ ...c, replies: tidy(c.replies) })).filter((c) => !c.removed || c.replies.length).sort((a, b) => b.score - a.score || a.createdAt.getTime() - b.createdAt.getTime());
-  return { count: [...all.values()].filter((c) => !c.removed).length, comments: tidy(top) };
+    list.map((c) => ({ ...c, replies: tidy(c.replies) })).filter((c) => !c.removed || c.replies.length).sort((a, b) => (kind === "post" ? b.score - a.score : 0) || a.createdAt.getTime() - b.createdAt.getTime());
+  return { count: [...all.values()].filter((c) => !c.removed).length, comments: kind === "post" ? tidy(top) : tidy(top).reverse() }; // a chat shows the newest first
 }
 
 export const getProfile = cache(async (username: string) => {
