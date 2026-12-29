@@ -261,7 +261,8 @@ export const notifications = pgTable("notifications", {
   userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   text: text("text").notNull(),
   href: text("href").notNull(),
-  kind: text("kind").notNull().default("match"), // "match" or "social"
+  kind: text("kind").notNull().default("match"), // "match", "social" for replies, or "chat" for cup messages
+  count: integer("count").notNull().default(1), // how many chat messages this one stands for
   readAt: when("read_at"),
   createdAt: createdAt(),
 }, (t) => [index("notifications_user").on(t.userId, t.createdAt)]);

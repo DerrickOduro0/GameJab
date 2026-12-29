@@ -28,7 +28,7 @@ self.addEventListener("push", (e) => {
   let data = {};
   try { data = e.data?.json() ?? {}; } catch {}
   e.waitUntil(self.registration.showNotification("GameJab", {
-    body: data.body ?? "Something new is waiting for you.", icon: "/icons/icon-192.png", badge: "/icons/badge-96.png", tag: data.tag, data: { href: data.href ?? "/notifications" },
+    body: data.body ?? "Something new is waiting for you.", icon: "/icons/icon-192.png", badge: "/icons/badge-96.png", tag: data.tag, renotify: Boolean(data.again && data.tag), data: { href: data.href ?? "/notifications" },
   }));
 });
 self.addEventListener("notificationclick", (e) => {

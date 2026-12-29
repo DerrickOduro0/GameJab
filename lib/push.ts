@@ -30,15 +30,15 @@ export async function pushKeys() {
 export async function sendAlerts(ids: number[]) {
   try {
     const db = await getDb();
-    const rows = await db.select({ text: notifications.text, href: notifications.href, id: notifications.id, endpoint: devices.endpoint, p256dh: devices.p256dh, auth: devices.auth })
+    const rows = await db.select({ text: notifications.text, href: notifications.href, id: notifications.id, kind: notifications.kind, endpoint: devices.endpoint, p256dh: devices.p256dh, auth: devices.auth })
       .from(notifications).innerJoin(users, eq(users.id, notifications.userId)).innerJoin(devices, eq(devices.userId, users.id))
-      .where(and(inArray(notifications.id, ids), sql`(${notifications.kind} <> 'social' or ${users.socialAlerts})`));
+      .where(and(inArray(notifications.id, ids), sql`(${notifications.kind} not in ('social', 'chat') or ${users.socialAlerts})`));
     if (!rows.length) return;
     const keys = await pushKeys();
     const contact = SITE_URL.startsWith("https://") ? SITE_URL : "mailto:hello@example.com";
     await Promise.all(rows.map(async (r) => {
       try {
-        await sendNotification({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }, JSON.stringify({ body: r.text, href: `/n/${r.id}`, tag: `n${r.id}` }),
+        await sendNotification({ endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth } }, JSON.stringify({ body: r.text, href: `/n/${r.id}`, tag: `n${r.id}`, again: r.kind === "chat" }),
           { vapidDetails: { subject: contact, publicKey: keys.publicKey, privateKey: keys.privateKey }, TTL: 6 * 3600, urgency: "high", timeout: 8000 });
       } catch (error) {
         const status = (error as { statusCode?: number }).statusCode;

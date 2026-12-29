@@ -6,7 +6,7 @@ import { hashToken, requireOrganiser, requireStaff } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { comments, posts, reports, resetLinks, sessions, users } from "@/lib/db/schema";
 import { done, fail, type FormState } from "@/lib/forms";
-import { notify } from "@/lib/notify";
+import { forgetComment, notify } from "@/lib/notify";
 import { SITE_URL } from "@/lib/site";
 
 const refresh = () => revalidatePath("/", "layout");
@@ -20,6 +20,7 @@ export async function setRemoved(kind: "post" | "comment", id: number, removed: 
     const table = kind === "post" ? posts : comments;
     const [row] = await tx.update(table).set({ removedAt: removed ? now() : null }).where(eq(table.id, id)).returning({ authorId: table.authorId });
     if (!row || !removed) return;
+    if (kind === "comment") await forgetComment(tx, id);
     await notify(tx, [row.authorId], `A moderator removed your ${kind} for breaking the community rules.`, "/rules");
     await tx.update(reports).set({ resolvedAt: now() }).where(and(eq(kind === "post" ? reports.postId : reports.commentId, id), isNull(reports.resolvedAt)));
   });

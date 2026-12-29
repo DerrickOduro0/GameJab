@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { getMe, safePath } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { notifications } from "@/lib/db/schema";
@@ -15,6 +15,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const db = await getDb();
   const [note] = await db.select({ href: notifications.href }).from(notifications).where(and(eq(notifications.id, id), eq(notifications.userId, me.id)));
   if (!note) return go("/notifications");
-  await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, me.id), eq(notifications.href, note.href), isNull(notifications.readAt)));
+  await db.update(notifications).set({ readAt: new Date() }).where(and(eq(notifications.userId, me.id), sql`split_part(${notifications.href}, '#', 1) = ${note.href.split("#")[0]}`, isNull(notifications.readAt)));
   return go(safePath(note.href));
 }

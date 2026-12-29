@@ -1,12 +1,12 @@
 "use server";
-import { and, eq, isNull, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isStaff, overLimit, requireUser, safePath, type Me } from "@/lib/auth";
 import { getDb, type Tx } from "@/lib/db";
-import { blocks, comments, cups, matches, notifications, posts, reports, users, votes } from "@/lib/db/schema";
+import { blocks, comments, cups, entries, matches, notifications, posts, reports, users, votes } from "@/lib/db/schema";
 import { commentBody, done, fail, fields, firstError, postForm, REASONS, type FormState } from "@/lib/forms";
-import { notify } from "@/lib/notify";
+import { forgetComment, notify, notifyChat } from "@/lib/notify";
 import { getSettings } from "@/lib/queries";
 import { isNew, textProblem } from "@/lib/safety";
 import { videoProblem } from "@/lib/video-check";
@@ -64,6 +64,19 @@ async function openTarget(tx: Tx, { kind, id }: Target) {
   return m && { locked: false, authorId: null, href: `/matches/${id}`, title: "a match" };
 }
 
+// Who hears about a new message. In a cup: its players, anyone who has written there, and the whole team. In a match: its two players.
+async function audience(tx: Tx, { kind, id }: Target) {
+  if (kind === "match") {
+    return (await tx.select({ id: entries.userId }).from(entries).innerJoin(matches, or(eq(matches.homeId, entries.id), eq(matches.awayId, entries.id))).where(eq(matches.id, id))).flatMap((r) => r.id ?? []);
+  }
+  const [players, writers, team] = [
+    await tx.select({ id: entries.userId }).from(entries).where(and(eq(entries.cupId, id), ne(entries.status, "declined"))),
+    await tx.selectDistinct({ id: comments.authorId }).from(comments).where(and(eq(comments.cupId, id), isNull(comments.removedAt))),
+    await tx.select({ id: users.id }).from(users).where(inArray(users.role, ["organiser", "co_organiser", "moderator"])),
+  ];
+  return [...new Set([...players, ...writers, ...team].flatMap((r) => r.id ?? []))];
+}
+
 export async function addComment(target: Target, parentId: number | null, _: FormState, data: FormData): Promise<FormState> {
   const me = await requireUser();
   const body = commentBody.safeParse(data.get("body") ?? "");
@@ -89,7 +102,12 @@ export async function addComment(target: Target, parentId: number | null, _: For
     }).returning({ id: comments.id });
     const deaf = new Set([me.id, ...(await tx.select({ id: blocks.userId }).from(blocks).where(eq(blocks.blockedId, me.id))).map((b) => b.id)]);
     const href = `${about.href}#c${row.id}`;
-    if (parentAuthor && !deaf.has(parentAuthor)) await notify(tx, [parentAuthor], `${me.username} replied to your comment.`, href, "social");
+    const line = body.data.replace(/\s+/g, " "), said = `${me.username}: “${line.length > 90 ? `${line.slice(0, 89).trimEnd()}…` : line}”`;
+    if (parentAuthor && !deaf.has(parentAuthor)) await notify(tx, [parentAuthor], `${me.username} replied to you${target.kind === "post" ? "" : ` in ${about.title}`}. ${said}`, href, "social");
+    if (target.kind !== "post") {
+      const others = (await audience(tx, target)).filter((id) => id !== parentAuthor && !deaf.has(id));
+      await notifyChat(tx, others, { name: about.title, href: about.href }, said, href);
+    }
     if (about.authorId && about.authorId !== parentAuthor && !deaf.has(about.authorId)) await notify(tx, [about.authorId], `${me.username} commented on “${about.title}”.`, href, "social");
     return done("Posted.");
   });
@@ -99,7 +117,10 @@ export async function addComment(target: Target, parentId: number | null, _: For
 
 export async function deleteComment(id: number): Promise<FormState> {
   const me = await requireUser();
-  if (isId(id)) await (await getDb()).update(comments).set({ body: "", removedAt: new Date() }).where(and(eq(comments.id, id), eq(comments.authorId, me.id)));
+  if (isId(id)) await (await getDb()).transaction(async (tx) => {
+    const gone = await tx.update(comments).set({ body: "", removedAt: new Date() }).where(and(eq(comments.id, id), eq(comments.authorId, me.id))).returning({ id: comments.id });
+    if (gone.length) await forgetComment(tx, id);
+  });
   refresh();
   return done("Deleted.");
 }

@@ -51,7 +51,7 @@ export default function Alerts({ username, publicKey }: { username: string; publ
   }
 
   const text = {
-    loading: "", busy: "One moment…", off: "Get an alert on this device when your match is close, a score needs you, or someone replies.",
+    loading: "", busy: "One moment…", off: "Get an alert on this device when your match is close, a score needs you, or someone writes in your cups or replies to you.",
     on: "Alerts are on for this device.", blocked: "Alerts are blocked for this site. Allow notifications for it in your browser or phone settings, then come back.",
     iphone: "On iPhone, add GameJab to your Home Screen first: tap Share, then “Add to Home Screen”. Open it from there and turn alerts on.", none: "This browser can't show alerts. Try Chrome, Edge, Firefox or Safari.",
   }[state];
