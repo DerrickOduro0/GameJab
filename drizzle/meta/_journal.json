@@ -99,6 +99,20 @@
       "when": 1798574091855,
       "tag": "0013_stickers",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798577540978,
+      "tag": "0014_rooms",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798577760269,
+      "tag": "0015_flag_wait",
+      "breakpoints": true
     }
   ]
 }

@@ -20,10 +20,10 @@ export default async function Page() {
       {!list.length && <p className="empty">Nothing to look at. Reports from players show up here.</p>}
       {list.map(({ report: r, post, comment, slug }) => {
         const about = names.get(r.userId ?? post?.authorId ?? comment?.authorId ?? 0);
-        const href = post ? `/community/${post.id}` : comment ? `${comment.postId ? `/community/${comment.postId}` : comment.matchId ? `/matches/${comment.matchId}` : `/cups/${slug}?view=chat`}#c${comment.id}` : `/players/${about}`;
+        const href = post ? `/community/${post.id}` : comment ? `${comment.postId ? `/community/${comment.postId}` : comment.matchId ? `/matches/${comment.matchId}` : comment.lobby ? "/community" : `/cups/${slug}?view=chat`}#c${comment.id}` : `/players/${about}`;
         return (
           <div className="card" key={r.id}>
-            <h3>{r.reason}</h3>
+            <h3>{r.reason}</h3>{(post ?? comment)?.removedAt && <p className="tip">Hidden after three reports. “No action needed” puts it back.</p>}
             <p className="meta"><span>{post ? "Post" : comment ? "Comment" : "Profile"} by {about ? <Link href={`/players/${about}`}>{about}</Link> : "a deleted player"}</span><span>Reported by {names.get(r.reporterId ?? 0) ?? "a deleted player"}</span><Ago date={r.createdAt} /></p>
             {(post || comment) && <blockquote>{post ? `${post.title}\n${post.body}`.slice(0, 600) : isSticker(comment!.sticker) ? `Sticker: ${STICKERS[comment!.sticker]}` : comment!.body}</blockquote>}
             <div className="acts">

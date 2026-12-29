@@ -35,7 +35,7 @@ export default async function Page(props: Props) {
   const mine = me !== null && me.id === post.authorId;
   return (
     <section className="band page"><div className="in slim">
-      <div className="ends"><Back href="/community">Community</Back><TopicTag topic={post.topic} /></div>
+      <div className="ends"><Back href="/community/posts">Posts</Back><TopicTag topic={post.topic} /></div>
       <article className="full">
         {post.removedAt && <p className="tag">Removed from the site. Only staff can see it.</p>}
         <p className="meta"><Author name={post.author} role={post.role} look={post.look} /><Ago date={post.createdAt} />{post.editedAt && <span>edited</span>}{post.pinned && <b className="pin">Pinned</b>}</p>
@@ -59,7 +59,7 @@ export default async function Page(props: Props) {
           </>}
         </div>
       </article>
-      <Thread target={{ kind: "post", id: post.id }} path={`/community/${post.id}`} locked={post.locked || post.removedAt !== null} />
+      <Thread post={post.id} locked={post.locked || post.removedAt !== null} />
     </div></section>
   );
 }

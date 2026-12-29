@@ -1,19 +1,21 @@
 "use server";
-import { and, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { and, countDistinct, eq, isNull, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { isStaff, overLimit, requireUser, safePath, type Me } from "@/lib/auth";
-import { getDb, type Tx } from "@/lib/db";
-import { blocks, comments, cups, entries, matches, notifications, posts, reactions, reports, users, votes } from "@/lib/db/schema";
+import { getDb } from "@/lib/db";
+import { blocks, comments, cups, notifications, posts, reactions, reports, users, votes } from "@/lib/db/schema";
 import { commentBody, done, fail, fields, firstError, postForm, REASONS, type FormState } from "@/lib/forms";
-import { forgetComment, notify, notifyChat } from "@/lib/notify";
+import { forgetComment, notify } from "@/lib/notify";
+import { bumpFor, inShort } from "@/lib/room-data";
+import { formatWhen } from "@/lib/format";
 import { getSettings } from "@/lib/queries";
 import { isReaction, isSticker, REACTIONS, STICKERS } from "@/lib/stickers";
 import { isNew, textProblem } from "@/lib/safety";
 import { videoProblem } from "@/lib/video-check";
 
 const refresh = () => revalidatePath("/", "layout");
-export type Target = { kind: "post" | "cup" | "match"; id: number };
+const HUSH = (me: Me) => (me.mutedUntil && me.mutedUntil > new Date() ? `You can't write until ${formatWhen(me.mutedUntil)}.` : null);
 const isId = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0 && n < 2_147_483_648;
 
 const problem = async (text: string, me: Me) => textProblem(text, me, (await getSettings()).blockedWords);
@@ -22,7 +24,7 @@ export async function createPost(_: FormState, data: FormData): Promise<FormStat
   const me = await requireUser("/community/new");
   const form = postForm.safeParse(fields(data));
   if (!form.success) return firstError(form.error);
-  const bad = (await problem(`${form.data.title}\n${form.data.body}`, me)) ?? (await videoProblem(form.data.videoUrl));
+  const bad = HUSH(me) ?? (await problem(`${form.data.title}\n${form.data.body}`, me)) ?? (await videoProblem(form.data.videoUrl));
   if (bad) return fail(bad);
   if (!isStaff(me) && (await overLimit(`post:${me.id}`, isNew(me) ? 3 : 8, 60))) return fail("You're posting quickly. Try again in an hour.");
   const [post] = await (await getDb()).insert(posts).values({ ...form.data, authorId: me.id }).returning({ id: posts.id });
@@ -34,7 +36,7 @@ export async function editPost(id: number, _: FormState, data: FormData): Promis
   const me = await requireUser();
   const form = postForm.safeParse(fields(data));
   if (!form.success) return firstError(form.error);
-  const bad = (await problem(`${form.data.title}\n${form.data.body}`, me)) ?? (await videoProblem(form.data.videoUrl));
+  const bad = HUSH(me) ?? (await problem(`${form.data.title}\n${form.data.body}`, me)) ?? (await videoProblem(form.data.videoUrl));
   if (bad) return fail(bad);
   if (!isId(id)) return fail("That post is gone.");
   const changed = await (await getDb()).update(posts).set({ ...form.data, editedAt: new Date() })
@@ -48,71 +50,35 @@ export async function deletePost(id: number): Promise<FormState> {
   const me = await requireUser();
   if (isId(id)) await (await getDb()).delete(posts).where(and(eq(posts.id, id), eq(posts.authorId, me.id)));
   refresh();
-  redirect("/community");
+  redirect("/community/posts");
 }
 
-// Finds what is being discussed, and refuses anything closed, hidden or missing.
-async function openTarget(tx: Tx, { kind, id }: Target) {
-  if (kind === "post") {
-    const [p] = await tx.select().from(posts).where(and(eq(posts.id, id), isNull(posts.removedAt)));
-    return p && { locked: p.locked, authorId: p.authorId, href: `/community/${id}`, title: p.title };
-  }
-  if (kind === "cup") {
-    const [c] = await tx.select().from(cups).where(eq(cups.id, id));
-    return c && c.status !== "draft" ? { locked: false, authorId: null, href: `/cups/${c.slug}?view=chat`, title: c.name } : undefined;
-  }
-  const [m] = await tx.select({ id: matches.id }).from(matches).where(eq(matches.id, id));
-  return m && { locked: false, authorId: null, href: `/matches/${id}`, title: "a match" };
-}
-
-// Who hears about a new message. In a cup: its players, anyone who has written there, and the whole team. In a match: its two players.
-async function audience(tx: Tx, { kind, id }: Target) {
-  if (kind === "match") {
-    return (await tx.select({ id: entries.userId }).from(entries).innerJoin(matches, or(eq(matches.homeId, entries.id), eq(matches.awayId, entries.id))).where(eq(matches.id, id))).flatMap((r) => r.id ?? []);
-  }
-  const [players, writers, team] = [
-    await tx.select({ id: entries.userId }).from(entries).where(and(eq(entries.cupId, id), ne(entries.status, "declined"))),
-    await tx.selectDistinct({ id: comments.authorId }).from(comments).where(and(eq(comments.cupId, id), isNull(comments.removedAt))),
-    await tx.select({ id: users.id }).from(users).where(inArray(users.role, ["organiser", "co_organiser", "moderator"])),
-  ];
-  return [...new Set([...players, ...writers, ...team].flatMap((r) => r.id ?? []))];
-}
-
-export async function addComment(target: Target, parentId: number | null, _: FormState, data: FormData): Promise<FormState> {
+export async function addComment(postId: number, parentId: number | null, _: FormState, data: FormData): Promise<FormState> {
   const me = await requireUser();
   const picked = data.get("sticker"), sticker = isSticker(picked) ? picked : null;
   if (picked && !sticker) return fail("That sticker is gone. Pick another.");
   const body = sticker ? { data: "" } : commentBody.safeParse(data.get("body") ?? "");
   if ("error" in body && body.error) return firstError(body.error);
   const words = body.data ?? "";
-  if (!isId(target?.id) || !["post", "cup", "match"].includes(target.kind) || (parentId !== null && !isId(parentId))) return fail("That discussion is gone.");
-  const bad = sticker ? null : await problem(words, me);
+  if (!isId(postId) || (parentId !== null && !isId(parentId))) return fail("That discussion is gone.");
+  const bad = HUSH(me) ?? (sticker ? null : await problem(words, me));
   if (bad) return fail(bad);
   if (!isStaff(me) && (await overLimit(`comment:${me.id}`, isNew(me) ? 10 : 30, 10))) return fail("You're commenting quickly. Take a short break.");
-  const column = { post: comments.postId, cup: comments.cupId, match: comments.matchId }[target.kind];
   const result = await (await getDb()).transaction(async (tx) => {
-    const about = await openTarget(tx, target);
-    if (!about) return fail("That discussion is gone.");
-    if (about.locked && !isStaff(me)) return fail("This discussion is locked.");
-    let parentAuthor: number | null = null;
+    const [post] = await tx.select().from(posts).where(and(eq(posts.id, postId), isNull(posts.removedAt)));
+    if (!post) return fail("That discussion is gone.");
+    if (post.locked && !isStaff(me)) return fail("This discussion is locked.");
+    let answered: number | null = null;
     if (parentId !== null) {
-      const [parent] = await tx.select().from(comments).where(and(eq(comments.id, parentId), eq(column, target.id), isNull(comments.removedAt)));
+      const [parent] = await tx.select().from(comments).where(and(eq(comments.id, parentId), eq(comments.postId, postId), isNull(comments.removedAt)));
       if (!parent) return fail("That comment is gone.");
-      parentAuthor = parent.authorId;
+      answered = parent.authorId;
     }
-    const [row] = await tx.insert(comments).values({
-      authorId: me.id, body: words, sticker, parentId,
-      postId: target.kind === "post" ? target.id : null, cupId: target.kind === "cup" ? target.id : null, matchId: target.kind === "match" ? target.id : null,
-    }).returning({ id: comments.id });
+    const [row] = await tx.insert(comments).values({ authorId: me.id, body: words, sticker, parentId, postId }).returning({ id: comments.id });
     const deaf = new Set([me.id, ...(await tx.select({ id: blocks.userId }).from(blocks).where(eq(blocks.blockedId, me.id))).map((b) => b.id)]);
-    const href = `${about.href}#c${row.id}`;
-    const line = words.replace(/\s+/g, " "), said = sticker ? `${me.username} sent a sticker: ${STICKERS[sticker]}` : `${me.username}: “${line.length > 90 ? `${line.slice(0, 89).trimEnd()}…` : line}”`;
-    if (parentAuthor && !deaf.has(parentAuthor)) await notify(tx, [parentAuthor], `${me.username} replied to you${target.kind === "post" ? "" : ` in ${about.title}`}. ${said}`, href, "social");
-    if (target.kind !== "post") {
-      const others = (await audience(tx, target)).filter((id) => id !== parentAuthor && !deaf.has(id));
-      await notifyChat(tx, others, { name: about.title, href: about.href }, said, href);
-    }
-    if (about.authorId && about.authorId !== parentAuthor && !deaf.has(about.authorId)) await notify(tx, [about.authorId], `${me.username} commented on “${about.title}”.`, href, "social");
+    const href = `/community/${postId}#c${row.id}`, said = sticker ? `${me.username} sent a sticker: ${STICKERS[sticker]}` : `${me.username}: “${inShort({ body: words, sticker })}”`;
+    if (answered && !deaf.has(answered)) await notify(tx, [answered], `${me.username} replied to you. ${said}`, href, "social");
+    if (post.authorId && post.authorId !== answered && !deaf.has(post.authorId)) await notify(tx, [post.authorId], `${me.username} commented on “${post.title}”.`, href, "social");
     return done("Posted.");
   });
   refresh();
@@ -123,7 +89,7 @@ export async function deleteComment(id: number): Promise<FormState> {
   const me = await requireUser();
   if (isId(id)) await (await getDb()).transaction(async (tx) => {
     const gone = await tx.update(comments).set({ body: "", sticker: null, removedAt: new Date() }).where(and(eq(comments.id, id), eq(comments.authorId, me.id))).returning({ id: comments.id });
-    if (gone.length) await forgetComment(tx, id);
+    if (gone.length) { await forgetComment(tx, id); await bumpFor(tx, id); }
   });
   refresh();
   return done("Deleted.");
@@ -156,14 +122,15 @@ export async function react(kind: "post" | "comment", id: number, pick: string, 
     const [row] = await tx.select({ authorId: table.authorId }).from(table).where(and(eq(table.id, id), isNull(table.removedAt))).for("update");
     if (!row) return;
     const [old] = await tx.delete(reactions).where(and(eq(column, id), eq(reactions.userId, me.id))).returning({ kind: reactions.kind });
+    if (kind === "comment") await bumpFor(tx, id);
     if (old?.kind === pick) return;
     await tx.insert(reactions).values({ ...value, userId: me.id, kind: pick });
     if (old || !row.authorId || row.authorId === me.id) return;
     if ((await tx.select({ id: blocks.userId }).from(blocks).where(and(eq(blocks.blockedId, me.id), eq(blocks.userId, row.authorId)))).length) return;
     let href = `/community/${id}`;
     if (kind === "comment") {
-      const [c] = await tx.select({ postId: comments.postId, matchId: comments.matchId, slug: cups.slug }).from(comments).leftJoin(cups, eq(cups.id, comments.cupId)).where(eq(comments.id, id));
-      href = `${c.postId ? `/community/${c.postId}` : c.matchId ? `/matches/${c.matchId}` : `/cups/${c.slug}?view=chat`}#c${id}`;
+      const [c] = await tx.select({ postId: comments.postId, matchId: comments.matchId, lobby: comments.lobby, slug: cups.slug }).from(comments).leftJoin(cups, eq(cups.id, comments.cupId)).where(eq(comments.id, id));
+      href = `${c.postId ? `/community/${c.postId}` : c.matchId ? `/matches/${c.matchId}` : c.lobby ? "/community" : `/cups/${c.slug}?view=chat`}#c${id}`;
     }
     // One unread line for each message, however many people react.
     await tx.delete(notifications).where(and(eq(notifications.userId, row.authorId), eq(notifications.kind, "react"), eq(notifications.href, href), isNull(notifications.readAt)));
@@ -185,7 +152,15 @@ export async function report(kind: "post" | "comment" | "user", id: number, _: F
     : kind === "comment" ? [comments, reports.commentId, { commentId: id }] as const : [users, reports.userId, { userId: id }] as const;
   if (!(await db.select({ id: table.id }).from(table).where(eq(table.id, id))).length) return fail("That's gone.");
   const [open] = await db.select({ id: reports.id }).from(reports).where(and(eq(column, id), eq(reports.reporterId, me.id), isNull(reports.resolvedAt)));
-  if (!open) await db.insert(reports).values({ ...value, reporterId: me.id, reason });
+  if (!open) await db.transaction(async (tx) => {
+    await tx.insert(reports).values({ ...value, reporterId: me.id, reason });
+    if (kind === "user") return;
+    // Three different people is enough to hide something until the team has looked. "No action needed" puts it back.
+    const [{ n }] = await tx.select({ n: countDistinct(reports.reporterId) }).from(reports).where(and(eq(column, id), isNull(reports.resolvedAt)));
+    if (n < 3) return;
+    await tx.update(kind === "post" ? posts : comments).set({ removedAt: new Date() }).where(and(eq(table.id, id), isNull(kind === "post" ? posts.removedAt : comments.removedAt)));
+    if (kind === "comment") await bumpFor(tx, id);
+  });
   refresh();
   return done("Thanks. A moderator will take a look.");
 }

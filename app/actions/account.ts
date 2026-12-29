@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { checkPassword, clientIp, endSession, hashPassword, hashToken, isBanned, overLimit, requireUser, safePath, startSession } from "@/lib/auth";
+import { bumpAll } from "@/lib/room-data";
 import { getDb } from "@/lib/db";
 import { comments, cups, entries, posts, resetLinks, sessions, users } from "@/lib/db/schema";
 import { accountForm, done, fail, fields, firstError, lookForm, profileForm, type FormState } from "@/lib/forms";
@@ -143,6 +144,7 @@ export async function deleteAccount(_: FormState, data: FormData): Promise<FormS
     const now = new Date();
     await tx.update(posts).set({ title: "Deleted post", body: "", videoUrl: "", removedAt: now }).where(eq(posts.authorId, me.id));
     await tx.update(comments).set({ body: "", sticker: null, removedAt: now }).where(eq(comments.authorId, me.id));
+    await bumpAll(tx);
     await tx.delete(users).where(eq(users.id, me.id)); // sessions, votes and notifications go with it
   });
   await endSession();

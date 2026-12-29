@@ -1,18 +1,18 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, lte, inArray, isNotNull, isNull, or } from "drizzle-orm";
 import { cache } from "react";
 import { getMe, isBanned } from "./auth";
-import { deadline, endOfDay, lastDay } from "./days";
+import { deadline, lastDay } from "./days";
 import { getDb, type Tx } from "./db";
 import { cups, entries, flagBouts, flagQueue, flagReigns, flagState, matches, plans, resultLog, users, type Cup, type Match } from "./db/schema";
-import { formatDay } from "./format";
+import { formatDay, formatTime } from "./format";
 import { done, fail, type FormState } from "./forms";
 import { KNOCKOUT } from "./league";
 import { defaultLook, type Look } from "./look";
 import { notify } from "./notify";
 
-export const WAIT_DAYS = 3; // before you can challenge someone who has just beaten you
-export const PER_DAY = 2; // flag matches a holder can be asked to play in a day
+export const WAIT_HOURS = 5; // before you can challenge someone who has just beaten you
+const WAIT = WAIT_HOURS * 3_600_000;
 const MAX_LINE = 20;
 
 export type Holder = { entryId: number; name: string; username: string | null; look: Look | null };
@@ -45,7 +45,9 @@ export async function getFlag() {
       .innerJoin(entries, eq(entries.id, flagReigns.entryId)).leftJoin(users, eq(users.id, entries.userId)).orderBy(desc(flagReigns.id)).limit(200),
     me ? db.select({ alerts: users.flagAlerts }).from(users).where(eq(users.id, me.id)) : [],
   ]);
-  return { started: !!state, paused: state?.paused ?? false, cupId: state?.cupId ?? null, holder, bout, line: line.map(withLook), past: past.map(withLook), alerts: mine?.alerts ?? false };
+  const [entry] = me && holder && state ? await db.select({ id: entries.id }).from(entries).where(and(eq(entries.cupId, state.cupId), eq(entries.userId, me.id))) : [];
+  const wait = entry ? await waitUntil(db, entry.id, holder!.entryId) : null;
+  return { started: !!state, paused: state?.paused ?? false, cupId: state?.cupId ?? null, holder, bout, line: line.map(withLook), past: past.map(withLook), alerts: mine?.alerts ?? false, wait };
 }
 
 // How long someone has held it, in the largest unit that fits.
@@ -82,20 +84,18 @@ export async function flagEntry(tx: Tx, cupId: number, user: { id: number; usern
 }
 
 // When this player may challenge the holder again after losing to them, or null if they can now.
-export async function waitUntil(tx: Tx, entryId: number, holderId: number): Promise<Date | null> {
+export async function waitUntil(tx: Pick<Tx, "select">, entryId: number, holderId: number): Promise<Date | null> {
   const [last] = await tx.select({ at: flagBouts.endedAt }).from(flagBouts).where(and(
-    gte(flagBouts.endedAt, new Date(Date.now() - WAIT_DAYS * 86_400_000)),
+    gte(flagBouts.endedAt, new Date(Date.now() - WAIT)),
     or(and(eq(flagBouts.holderId, holderId), eq(flagBouts.challengerId, entryId), eq(flagBouts.outcome, "kept")), and(eq(flagBouts.holderId, entryId), eq(flagBouts.challengerId, holderId), eq(flagBouts.outcome, "taken"))),
   )).orderBy(desc(flagBouts.endedAt)).limit(1);
-  return last?.at ? new Date(last.at.getTime() + WAIT_DAYS * 86_400_000) : null;
+  return last?.at ? new Date(last.at.getTime() + WAIT) : null;
 }
 
 // Starts the next flag match, if the holder is free and someone in line may play them.
 export async function nextBout(tx: Tx, cup: Cup, paused: boolean) {
   const holder = await reignNow(tx);
   if (paused || !holder || (await boutNow(tx))) return;
-  const [{ n }] = await tx.select({ n: count() }).from(flagBouts).where(and(eq(flagBouts.holderId, holder.entryId), gte(flagBouts.startedAt, endOfDay(new Date(), -1))));
-  if (n >= PER_DAY) return; // they rest until tomorrow
   const line = await tx.select({ id: flagQueue.id, entryId: flagQueue.entryId, name: entries.name, userId: flagQueue.userId, bannedUntil: users.bannedUntil }).from(flagQueue)
     .innerJoin(entries, eq(entries.id, flagQueue.entryId)).innerJoin(users, eq(users.id, flagQueue.userId)).orderBy(asc(flagQueue.id));
   for (const next of line) {
@@ -131,13 +131,13 @@ export async function afterBout(tx: Tx, cup: Cup, m: Match): Promise<string> {
   if (taken) {
     await passTo(tx, rival.id, `Beat ${holder.name}`);
     await notify(tx, [rival.userId], "You hold the flag! Everyone will be coming for it.", "/flag");
-    await notify(tx, [holder.userId], `${rival.name} took the flag from you. You can challenge them again in ${WAIT_DAYS} days.`, "/flag");
+    await notify(tx, [holder.userId], `${rival.name} took the flag from you. You can challenge them again in ${WAIT_HOURS} hours.`, "/flag");
     await tellFollowers(tx, [rival.userId, holder.userId], `${rival.name} took the flag from ${holder.name}.`);
   } else {
     const now = await reignNow(tx);
     if (now && played && !m.walkover) await tx.update(flagReigns).set({ defences: now.defences + 1 }).where(eq(flagReigns.id, now.id));
     await notify(tx, [holder.userId], played ? `You kept the flag against ${rival.name}.` : `${rival.name} didn't play in time, so you keep the flag.`, "/flag");
-    await notify(tx, [rival.userId], played ? `${holder.name} kept the flag. You can challenge them again in ${WAIT_DAYS} days.` : "Your turn for the flag ran out. You can join the line again.", "/flag");
+    await notify(tx, [rival.userId], played ? `${holder.name} kept the flag. You can challenge them again in ${WAIT_HOURS} hours.` : "Your turn for the flag ran out. You can join the line again.", "/flag");
   }
   await nextBout(tx, cup, state?.paused ?? false);
   return taken ? `${rival.name} takes the flag.` : `${holder.name} keeps the flag.`;
@@ -181,7 +181,7 @@ export async function joinLine(tx: Tx, user: { id: number; username: string; gam
   const bout = await boutNow(tx);
   if (bout?.challengerId === entry.id) return fail("You're already playing for it.");
   const wait = await waitUntil(tx, entry.id, holder.entryId);
-  if (wait) return fail(`You lost to ${holder.name} recently, so you can challenge them again on ${formatDay(wait)}.`);
+  if (wait) return fail(`You lost to ${holder.name} recently, so you can challenge them again at ${formatTime(wait)}.`);
   const [{ n }] = await tx.select({ n: count() }).from(flagQueue);
   if (n >= MAX_LINE) return fail("The line is full. Try again after the next match.");
   const [added] = await tx.insert(flagQueue).values({ userId: user.id, entryId: entry.id }).onConflictDoNothing().returning();
@@ -207,6 +207,17 @@ export async function tendFlag() {
       }
     }
     await nextBout(tx, flag.cup, flag.paused);
+    // Their wait is over, and the player who beat them still has it: ask them back.
+    const over = await tx.update(flagBouts).set({ calledBack: true }).where(and(eq(flagBouts.calledBack, false), lte(flagBouts.endedAt, new Date(Date.now() - WAIT)))).returning();
+    const now = await reignNow(tx);
+    const told = new Set<number>();
+    for (const b of now && !flag.paused ? over : []) {
+      const [winner, loser] = b.outcome === "kept" ? [b.holderId, b.challengerId] : b.outcome === "taken" ? [b.challengerId, b.holderId] : [];
+      if (winner !== now!.entryId || told.has(loser!) || (await waitUntil(tx, loser!, winner))) continue;
+      told.add(loser!);
+      const [who] = await tx.select({ userId: entries.userId, queued: flagQueue.id }).from(entries).leftJoin(flagQueue, eq(flagQueue.entryId, entries.id)).where(eq(entries.id, loser!));
+      if (who?.userId && !who.queued) await notify(tx, [who.userId], `You can challenge ${now!.name} for the flag again.`, "/flag");
+    }
   });
 }
 

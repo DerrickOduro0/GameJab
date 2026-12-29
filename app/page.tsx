@@ -77,7 +77,7 @@ export default async function Home() {
         {board.table.length > 0 && <aside><div><Head title="Top players" href="/leaderboard" all="Rankings" /><TopPlayers rows={board.table} /></div></aside>}
       </div></section>}
       <section className="band"><div className="in lane">
-        <Head title="From the community" href="/community" all="All posts" />
+        <Head title="From the community" href="/community/posts" all="All posts" />
         {talk.posts.length ? talk.posts.map((p) => <PostCard key={p.id} post={p} />) : <div className="card"><h3>Start the conversation</h3><p>Share a tactic, ask for squad help or find someone to play.</p><Link className="btn" href="/community/new">Write the first post</Link></div>}
       </div></section>
       {videos.length > 0 && <section className="band"><div className="in"><Head title="Highlights" href="/watch#highlights" all="All highlights" /><Highlights videos={videos} /></div></section>}

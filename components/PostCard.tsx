@@ -9,7 +9,7 @@ import Vote from "./Vote";
 
 export function TopicTag({ topic }: { topic: string }) {
   const t = isTopic(topic) ? topic : "chat";
-  return <Link className={`topic t-${t}`} href={`/community?topic=${t}`}><TopicIcon topic={t} />{TOPICS[t]}</Link>;
+  return <Link className={`topic t-${t}`} href={`/community/posts?topic=${t}`}><TopicIcon topic={t} />{TOPICS[t]}</Link>;
 }
 
 export const TalkIcon = () => <svg viewBox="0 0 24 24" aria-hidden><path d="M3 4h18v12h-9l-5 5v-5H3z" /></svg>;

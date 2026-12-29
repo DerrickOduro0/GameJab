@@ -7,7 +7,8 @@ import Fixture from "@/components/Fixture";
 import Picture from "@/components/Picture";
 import { groupColour } from "@/lib/shape";
 import Register from "@/components/Register";
-import Thread from "@/components/Thread";
+import Room from "@/components/Room";
+import { hasNew } from "@/lib/room-data";
 import Link from "next/link";
 import Back from "@/components/Back";
 import Halves from "@/components/Halves";
@@ -53,15 +54,15 @@ export default async function CupPage({ params, searchParams }: Props) {
   const tab = tabs.find(([k]) => k === asked)?.[0] ?? tabs[0][0];
   return (
     <>
-      <LiveRefresh seconds={cup.status === "live" ? 15 : 60} />
+      {tab !== "chat" && <LiveRefresh seconds={cup.status === "live" ? 15 : 60} />}
       <section className="cuphead"><CupArt name={cup.name} done={cup.status === "finished"} /><div className="in headline">
         <div><Back href="/cups">Cups</Back><span className={`status ${cup.status}`}>{STATUS[cup.status]}</span><h1>{cup.name}</h1>
           <p>{champion && cup.status === "finished" ? `Won by ${champion.name}` : `${players.length} of ${cup.capacity} players`}{cup.prize && `, prize: ${cup.prize}`}{cup.sample && ", sample data"}</p></div>
         {open && tab !== "info" ? <Link className="btn small" href={`${here}#enter`}>Enter</Link> : !runsCups(me) && <Share title={cup.name} className="btn small ghost" />}{runsCups(me) && <Link className="btn small ghost" href={`/organiser/cups/${cup.id}`}>Manage</Link>}
       </div></section>
-      <div className="cuptabs"><Halves links={tabs.map(([k, label]) => [k === tabs[0][0] ? here : `${here}?view=${k}`, label])} on={tab === tabs[0][0] ? here : `${here}?view=${tab}`} /></div>
+      <div className="cuptabs"><Halves links={tabs.map(([k, label]) => [k === tabs[0][0] ? here : `${here}?view=${k}`, label])} on={tab === tabs[0][0] ? here : `${here}?view=${tab}`} dot={tab !== "chat" && (await hasNew(me, "cup", cup.id)) ? `${here}?view=chat` : undefined} /></div>
       {showing && tab !== "chat" && tab !== "info" && <section className="band"><div className="in"><OnAir live={showing} /></div></section>}
-      <section className="band page"><div className="in">
+      {tab === "chat" ? <Room room={`cup-${cup.id}`} path={`${here}?view=chat`} empty="No messages yet. Say hello to the other players." /> : <section className="band page"><div className="in">
         {tab === "bracket" && <><CupBracket view={view} /><div className="acts mid"><Picture src={`${here}/picture?of=bracket`} title={`${cup.name} bracket`} /></div></>}
         {tab === "table" && <><div className="ends"><Key format={cup.format} /><Picture src={`${here}/picture?of=table`} title={`${cup.name} ${tables.length > 1 ? "groups" : "table"}`} /></div><div className="tables">{tables.map((t, i) => <div className="group" key={t.name} style={{ "--g": groupColour(i) } as CSSProperties}><Standings table={t} title={tables.length > 1 ? t.name : undefined} format={cup.format} me={me?.username} />{tables.length > 1 && <Picture src={`${here}/picture?of=group${i}`} title={`${cup.name} ${t.name} fixtures`} label="Fixtures picture" />}</div>)}</div></>}
         {tab === "matches" && <div className="days">{parts.map((p) => <details className="day" key={p.key} open={parts.length < 2 || p.key === now}><summary>{p.title}</summary><div className="fixtures">{grouped(p.list).map(([g, list]) => <section key={g} style={{ "--g": groupColour(g) } as CSSProperties}>{tables.length > 1 && p.key.startsWith("table") && <h3>{tables[g]?.name}</h3>}<ul>{list.map((m) => <Fixture key={m.id} m={m} />)}</ul></section>)}</div>{p.list.length > 0 && <div className="acts mid"><Picture src={`${here}/picture?of=${p.key}`} title={`${cup.name} ${p.title}`} /></div>}</details>)}</div>}
@@ -74,8 +75,7 @@ export default async function CupPage({ params, searchParams }: Props) {
           </div>
           <aside><div className="card"><h3>Players</h3>{players.length ? <ul className="players">{players.map((p) => <li key={p.id} className="team"><Crest name={p.name} look={p.look} size={18} />{p.username ? <Link href={`/players/${p.username}`}>{p.name}</Link> : p.name}</li>)}</ul> : <p>Nobody is confirmed yet.</p>}</div></aside>
         </div>}
-        {tab === "chat" && <Thread target={{ kind: "cup", id: cup.id }} path={`${here}?view=chat`} />}
-      </div></section>
+      </div></section>}
     </>
   );
 }

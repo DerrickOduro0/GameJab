@@ -8,7 +8,7 @@ import Halves, { CUPS } from "@/components/Halves";
 import { LiveRefresh } from "@/components/Live";
 import { whenText } from "@/components/Match";
 import { getMe, runsCups } from "@/lib/auth";
-import { defended, getFlag, heldFor, PER_DAY, WAIT_DAYS } from "@/lib/flag";
+import { defended, getFlag, heldFor, WAIT_HOURS } from "@/lib/flag";
 import { formatDay } from "@/lib/format";
 
 export const metadata: Metadata = { title: "The flag", description: "One player holds the flag. Beat them and it's yours." };
@@ -45,7 +45,7 @@ export default async function Page() {
               <li>You have until the end of the next day to play. Both of you report the score, with a screenshot.</li>
               <li>Beat the holder and the flag is yours. A draw keeps it where it is.</li>
               <li>If only one of you says they&apos;re ready and the other never plays, the ready player wins.</li>
-              <li>If you lose, you wait {WAIT_DAYS} days before challenging that player again. A holder plays at most {PER_DAY} flag matches a day.</li></ol></details>
+              <li>If you lose, you wait {WAIT_HOURS} hours before challenging that player again. We tell you when the wait is over.</li></ol></details>
           </div>
           <aside>
             {holder && <div className="card"><h3>In line</h3>{line.length ? <ol className="players">{line.map((p) => <li key={p.entryId} className="team"><Crest name={p.name} look={p.look} size={22} /><Name p={p} /></li>)}</ol> : <p>Nobody is waiting, so your turn would come first.</p>}</div>}

@@ -1,4 +1,3 @@
-import { z } from "zod";
 
 // Every choice a player can make about how they look. Order matters: saved looks store positions in these lists.
 export const COLOURS = ["#e8433f", "#ff9640", "#ffc53d", "#3ddc97", "#12813f", "#5cc4ff", "#2456d6", "#1b2350", "#7a3fd1", "#ff7ac0", "#7b1e3a", "#f6f3fb", "#9aa3b5", "#17131f"];
@@ -15,12 +14,7 @@ export const EXTRAS = ["None", "Headband", "Glasses", "Captain"];
 export const SCENES = ["Sunset stadium", "Night match", "Tactics board", "Street court", "Beach", "Snow", "Team colours", "Champion"];
 export const CHAMPION = 7; // only for players who have won a cup
 
-const pick = (list: readonly unknown[]) => z.number().int().min(0).max(list.length - 1);
-export const lookSchema = z.object({
-  shape: pick(SHAPES), pattern: pick(PATTERNS), a: pick(COLOURS), b: pick(COLOURS), symbol: pick(SYMBOLS),
-  skin: pick(SKINS), hair: pick(HAIRS), hairColour: pick(HAIR_COLOURS), face: pick(FACES), extra: pick(EXTRAS), scene: pick(SCENES),
-});
-export type Look = z.infer<typeof lookSchema>;
+export type Look = Record<"shape" | "pattern" | "a" | "b" | "symbol" | "skin" | "hair" | "hairColour" | "face" | "extra" | "scene", number>;
 
 export const hash = (text: string) => [...text.toLowerCase()].reduce((a, c) => Math.imul(a ^ c.charCodeAt(0), 16777619) >>> 0, 2166136261);
 

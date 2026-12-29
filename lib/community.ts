@@ -7,9 +7,8 @@ import { getMe } from "./auth";
 import type { Topic } from "./forms";
 import type { Reacted } from "./stickers";
 import type { Look } from "./look";
-import type { Target } from "@/app/actions/community";
 
-const blockedBy = cache(async () => {
+export const blockedBy = cache(async () => {
   const me = await getMe();
   if (!me) return [];
   return (await (await getDb()).select({ id: blocks.blockedId }).from(blocks).where(eq(blocks.userId, me.id))).map((b) => b.id);
@@ -20,7 +19,7 @@ const postFields = {
   removedAt: posts.removedAt, editedAt: posts.editedAt, createdAt: posts.createdAt, authorId: posts.authorId, author: users.username, role: users.role, look: users.look,
   replies: sql<number>`(select count(*)::int from ${comments} c where c.post_id = ${posts.id} and c.removed_at is null)`,
 };
-const reacted = (column: "post_id" | "comment_id", row: SQL | AnyColumn, me: number) => sql<Reacted>`coalesce((select json_agg(json_build_object('kind', x.kind, 'n', x.n, 'mine', x.mine) order by x.n desc, x.kind) from (select r.kind, count(*)::int as n, bool_or(r.user_id = ${me}) as mine from ${reactions} r where r.${sql.raw(column)} = ${row} group by r.kind) x), '[]'::json)`;
+export const reacted = (column: "post_id" | "comment_id", row: SQL | AnyColumn, me: number) => sql<Reacted>`coalesce((select json_agg(json_build_object('kind', x.kind, 'n', x.n, 'mine', x.mine) order by x.n desc, x.kind) from (select r.kind, count(*)::int as n, bool_or(r.user_id = ${me}) as mine from ${reactions} r where r.${sql.raw(column)} = ${row} group by r.kind) x), '[]'::json)`;
 const voted = async () => {
   const me = await getMe();
   return sql<boolean>`${me ? sql`exists (select 1 from ${votes} v where v.post_id = ${posts.id} and v.user_id = ${me.id})` : sql`false`}`;
@@ -50,27 +49,34 @@ export const getPost = cache(async (id: number): Promise<PostView | null> => {
   return row ?? null;
 });
 
-export type CommentView = { id: number; parentId: number | null; body: string; score: number; removed: boolean; createdAt: Date; authorId: number | null; author: string | null; role: string | null; look: Look | null; voted: boolean; sticker: string | null; reactions: Reacted; replies: CommentView[] };
+export type CommentView = { id: number; parentId: number | null; body: string; score: number; removed: boolean; createdAt: Date; authorId: number | null; author: string | null; role: string | null; look: Look | null; to: string | null; voted: boolean; sticker: string | null; reactions: Reacted; replies: CommentView[] };
 
-export async function getThread({ kind, id }: Target) {
+export async function getThread(postId: number) {
   const me = await getMe();
   const hidden = new Set(await blockedBy());
-  const column = { post: comments.postId, cup: comments.cupId, match: comments.matchId }[kind];
   const mine = me ? sql<boolean>`exists (select 1 from ${votes} v where v.comment_id = ${comments.id} and v.user_id = ${me.id})` : sql<boolean>`false`;
   const rows = await (await getDb()).select({
     id: comments.id, parentId: comments.parentId, body: comments.body, score: comments.score, removedAt: comments.removedAt, createdAt: comments.createdAt,
     authorId: comments.authorId, author: users.username, role: users.role, look: users.look, voted: mine, sticker: comments.sticker, reactions: reacted("comment_id", comments.id, me?.id ?? 0),
-  }).from(comments).leftJoin(users, eq(users.id, comments.authorId)).where(eq(column, id)).orderBy(asc(comments.createdAt), asc(comments.id)).limit(1000);
+  }).from(comments).leftJoin(users, eq(users.id, comments.authorId)).where(eq(comments.postId, postId)).orderBy(asc(comments.createdAt), asc(comments.id)).limit(1000);
   const all = new Map<number, CommentView>(rows.map(({ removedAt, ...r }) => {
     const removed = removedAt !== null || hidden.has(r.authorId ?? 0);
-    return [r.id, { ...r, removed, ...(removed ? { body: "", sticker: null, author: null, authorId: null } : {}), replies: [] }];
+    return [r.id, { ...r, removed, ...(removed ? { body: "", sticker: null, author: null, authorId: null } : {}), to: null, replies: [] }];
   }));
   const top: CommentView[] = [];
-  for (const c of all.values()) (c.parentId ? all.get(c.parentId)?.replies : top)?.push(c);
+  // Replies go in one step only. An answer to a reply sits beside it and says who it's for.
+  for (const c of all.values()) {
+    if (!c.parentId) { top.push(c); continue; }
+    const parent = all.get(c.parentId);
+    let root = parent;
+    while (root?.parentId) root = all.get(root.parentId);
+    if (parent !== root) c.to = parent?.author ?? null;
+    root?.replies.push(c);
+  }
   // A removed comment stays as a gap only while something is under it.
-  const tidy = (list: CommentView[]): CommentView[] =>
-    list.map((c) => ({ ...c, replies: tidy(c.replies) })).filter((c) => !c.removed || c.replies.length).sort((a, b) => (kind === "post" ? b.score - a.score : 0) || a.createdAt.getTime() - b.createdAt.getTime());
-  return { count: [...all.values()].filter((c) => !c.removed).length, comments: kind === "post" ? tidy(top) : tidy(top).reverse() }; // a chat shows the newest first
+  const live = (list: CommentView[]) => list.filter((c) => !c.removed || c.replies.length);
+  const ordered = live(top.map((c) => ({ ...c, replies: live(c.replies) }))).sort((a, b) => b.score - a.score || a.createdAt.getTime() - b.createdAt.getTime());
+  return { count: [...all.values()].filter((c) => !c.removed).length, comments: ordered };
 }
 
 export const getProfile = cache(async (username: string) => {

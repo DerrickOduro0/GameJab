@@ -36,7 +36,7 @@ export async function sessionHash() {
   return token ? hashToken(token) : null;
 }
 
-export type Me = Pick<User, "id" | "username" | "role" | "gameName" | "createdAt" | "look">;
+export type Me = Pick<User, "id" | "username" | "role" | "gameName" | "createdAt" | "look" | "mutedUntil">;
 export const isBanned = (u: Pick<User, "bannedUntil">) => u.bannedUntil !== null && u.bannedUntil > new Date();
 export const isStaff = (u: Pick<User, "role"> | null) => u !== null && u.role !== "player";
 
@@ -45,7 +45,7 @@ export const getMe = cache(async (): Promise<Me | null> => {
   if (!token) return null;
   const db = await getDb();
   const [row] = await db
-    .select({ id: users.id, username: users.username, role: users.role, gameName: users.gameName, createdAt: users.createdAt, look: users.look, bannedUntil: users.bannedUntil })
+    .select({ id: users.id, username: users.username, role: users.role, gameName: users.gameName, createdAt: users.createdAt, look: users.look, mutedUntil: users.mutedUntil, bannedUntil: users.bannedUntil })
     .from(sessions)
     .innerJoin(users, eq(users.id, sessions.userId))
     .where(and(eq(sessions.tokenHash, hashToken(token)), gt(sessions.expiresAt, new Date())));

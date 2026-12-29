@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { fromLocalInput } from "./format";
 import { hasTable, KINDS, KNOCKOUT, type Format } from "./league";
-import { lookSchema } from "./look";
+import { lookSchema } from "./look-schema";
 import { embedUrl, isTiktokLive, toLiveLink, youtubeId } from "./video";
 
 export type FormState = { ok: boolean; message: string } | null;
@@ -119,4 +119,4 @@ export const postForm = z.object({
   videoUrl: link((v) => embedUrl(v) !== null, "Use a YouTube video link, or a full TikTok link with /video/ in it."),
 });
 export const commentBody = z.string().trim().min(1, "Write something first.").max(2000, "Keep comments under 2,001 characters.");
-export const REASONS = ["Bullying or hate", "Scam or account selling", "Asking for personal details", "Sexual or violent content", "Spam", "Something else"] as const;
+export { REASONS } from "./reasons";

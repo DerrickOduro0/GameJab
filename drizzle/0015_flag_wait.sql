@@ -1,0 +1,1 @@
+ALTER TABLE "flag_bouts" ADD COLUMN "called_back" boolean DEFAULT false NOT NULL;

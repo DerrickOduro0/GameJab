@@ -1,5 +1,5 @@
 "use server";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, ne, or } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { randomBytes } from "node:crypto";
 import { hashToken, requireOrganiser, requireStaff } from "@/lib/auth";
@@ -7,6 +7,7 @@ import { getDb } from "@/lib/db";
 import { comments, posts, reports, resetLinks, sessions, users } from "@/lib/db/schema";
 import { done, fail, type FormState } from "@/lib/forms";
 import { forgetComment, notify } from "@/lib/notify";
+import { bumpAll, bumpFor } from "@/lib/room-data";
 import { SITE_URL } from "@/lib/site";
 
 const refresh = () => revalidatePath("/", "layout");
@@ -19,6 +20,7 @@ export async function setRemoved(kind: "post" | "comment", id: number, removed: 
   await (await getDb()).transaction(async (tx) => {
     const table = kind === "post" ? posts : comments;
     const [row] = await tx.update(table).set({ removedAt: removed ? now() : null }).where(eq(table.id, id)).returning({ authorId: table.authorId });
+    if (row && kind === "comment") await bumpFor(tx, id);
     if (!row || !removed) return;
     if (kind === "comment") await forgetComment(tx, id);
     await notify(tx, [row.authorId], `A moderator removed your ${kind} for breaking the community rules.`, "/rules");
@@ -38,7 +40,15 @@ export async function setPostFlag(id: number, flag: "pinned" | "locked", on: boo
 
 export async function resolveReport(id: number): Promise<FormState> {
   await requireStaff();
-  await (await getDb()).update(reports).set({ resolvedAt: now() }).where(eq(reports.id, id));
+  await (await getDb()).transaction(async (tx) => {
+    const [r] = await tx.select().from(reports).where(and(eq(reports.id, id), isNull(reports.resolvedAt)));
+    if (!r) return;
+    // The answer covers everyone who reported the same thing, and brings it back if the reports had hidden it.
+    const same = r.postId ? eq(reports.postId, r.postId) : r.commentId ? eq(reports.commentId, r.commentId) : eq(reports.id, id);
+    await tx.update(reports).set({ resolvedAt: now() }).where(and(same, isNull(reports.resolvedAt)));
+    if (r.postId) await tx.update(posts).set({ removedAt: null }).where(and(eq(posts.id, r.postId), ne(posts.title, "Deleted post")));
+    if (r.commentId) { await tx.update(comments).set({ removedAt: null }).where(and(eq(comments.id, r.commentId), or(ne(comments.body, ""), isNotNull(comments.sticker)))); await bumpFor(tx, r.commentId); }
+  });
   refresh();
   return done("Closed.");
 }
@@ -57,6 +67,7 @@ export async function ban(userId: number, _: FormState, data: FormData): Promise
     if (data.get("wipe") === "on") {
       await tx.update(posts).set({ removedAt: now() }).where(and(eq(posts.authorId, userId), isNull(posts.removedAt)));
       await tx.update(comments).set({ removedAt: now() }).where(and(eq(comments.authorId, userId), isNull(comments.removedAt)));
+      await bumpAll(tx);
     }
     await tx.update(reports).set({ resolvedAt: now() }).where(and(eq(reports.userId, userId), isNull(reports.resolvedAt)));
     return done(`${user.username} is ${days ? `suspended for ${days} day${days > 1 ? "s" : ""}` : "banned"}.`);
@@ -70,6 +81,17 @@ export async function unban(userId: number): Promise<FormState> {
   await (await getDb()).update(users).set({ bannedUntil: null, banReason: "" }).where(eq(users.id, userId));
   refresh();
   return done("They can sign in again.");
+}
+
+// Muted players can still play and report scores. They just can't write for a while.
+export async function setMute(userId: number, days: number): Promise<FormState> {
+  const me = await requireStaff();
+  if (![0, 1, 7].includes(days)) return fail("Choose how long.");
+  const [user] = await (await getDb()).select({ role: users.role, username: users.username }).from(users).where(eq(users.id, userId));
+  if (!user || RANK[user.role] >= RANK[me.role]) return fail("You can't mute that account.");
+  await (await getDb()).update(users).set({ mutedUntil: days ? new Date(Date.now() + days * 86_400_000) : null }).where(eq(users.id, userId));
+  refresh();
+  return done(days ? `${user.username} can't write for ${days === 1 ? "a day" : "a week"}.` : `${user.username} can write again.`);
 }
 
 // Only the organiser gives out roles, and nobody can be made a second organiser.

@@ -26,6 +26,7 @@ export const users = pgTable("users", {
   phone: text("phone").notNull().default(""), // private: the player and the organiser only
   socialAlerts: boolean("social_alerts").notNull().default(true), // phone alerts for replies and comments
   flagAlerts: boolean("flag_alerts").notNull().default(false), // told when the flag changes hands
+  mutedUntil: when("muted_until"), // can still play, but not write
   bannedUntil: when("banned_until"),
   banReason: text("ban_reason").notNull().default(""),
   createdAt: createdAt(),
@@ -154,6 +155,7 @@ export const flagBouts = pgTable("flag_bouts", {
   holderId: integer("holder_id").notNull().references(() => entries.id, { onDelete: "cascade" }),
   challengerId: integer("challenger_id").notNull().references(() => entries.id, { onDelete: "cascade" }),
   outcome: text("outcome").$type<"kept" | "taken" | "void">(), // empty while it's being played
+  calledBack: boolean("called_back").notNull().default(false), // the loser has been told they can try again
   startedAt: when("started_at").notNull().defaultNow(),
   endedAt: when("ended_at"),
 }, (t) => [uniqueIndex("flag_one_bout").on(sql`(true)`).where(sql`${t.endedAt} is null`)]);
@@ -220,6 +222,7 @@ export const comments = pgTable("comments", {
   postId: integer("post_id").references(() => posts.id, { onDelete: "cascade" }),
   cupId: integer("cup_id").references(() => cups.id, { onDelete: "cascade" }),
   matchId: integer("match_id").references(() => matches.id, { onDelete: "cascade" }),
+  lobby: boolean("lobby").notNull().default(false), // the community chat, which belongs to nothing else
   parentId: integer("parent_id").references((): AnyPgColumn => comments.id, { onDelete: "cascade" }),
   body: text("body").notNull(),
   sticker: text("sticker"), // a key from lib/stickers.ts, sent instead of words
@@ -227,9 +230,20 @@ export const comments = pgTable("comments", {
   removedAt: when("removed_at"),
   createdAt: createdAt(),
 }, (t) => [
-  check("comments_one_target", sql`num_nonnulls(${t.postId}, ${t.cupId}, ${t.matchId}) = 1`),
-  index("comments_post").on(t.postId), index("comments_cup").on(t.cupId), index("comments_match").on(t.matchId), index("comments_author").on(t.authorId),
+  check("comments_one_target", sql`num_nonnulls(${t.postId}, ${t.cupId}, ${t.matchId}) + ${t.lobby}::int = 1`),
+  index("comments_lobby").on(t.id).where(sql`${t.lobby}`), index("comments_post").on(t.postId), index("comments_cup").on(t.cupId), index("comments_match").on(t.matchId), index("comments_author").on(t.authorId),
 ]);
+
+// Goes up whenever anything in a chat changes, so an open chat can ask "anything new?" cheaply.
+export const rooms = pgTable("rooms", { room: text("room").primaryKey(), version: integer("version").notNull().default(1) });
+
+// How far each person has read. "posts" is the list of posts.
+export const reads = pgTable("reads", {
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  room: text("room").notNull(),
+  lastId: integer("last_id").notNull(),
+  seenAt: when("seen_at").notNull().defaultNow(),
+}, (t) => [primaryKey({ columns: [t.userId, t.room] })]);
 
 export const votes = pgTable("votes", {
   id: serial("id").primaryKey(),
