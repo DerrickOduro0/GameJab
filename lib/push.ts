@@ -1,8 +1,9 @@
 import "server-only";
-import { and, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { generateVAPIDKeys, sendNotification } from "web-push";
 import { getDb } from "./db";
-import { devices, matches, notifications, scoreReports, serverKeys, users } from "./db/schema";
+import { cups, devices, entries, matches, notifications, scoreReports, serverKeys, users } from "./db/schema";
+import { notify } from "./notify";
 import { tellPlayers } from "./results";
 import { SITE_URL } from "./site";
 
@@ -58,6 +59,18 @@ export async function sendReminders() {
     for (const m of due) {
       const minutes = Math.max(1, Math.round((m.playAt!.getTime() - Date.now()) / 60_000));
       await tellPlayers(tx, m, (rival) => `Your match against ${rival} starts in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`);
+    }
+  });
+  // Organisers hear once, a day before, about a cup that hasn't been drawn.
+  await db.transaction(async (tx) => {
+    const soon = await tx.update(cups).set({ warnedAt: new Date() }).where(and(
+      inArray(cups.status, ["open", "closed"]), eq(cups.sample, false), isNull(cups.warnedAt), sql`${cups.startsAt} < now() + interval '1 day'`,
+    )).returning();
+    if (!soon.length) return;
+    const team = (await tx.select({ id: users.id }).from(users).where(inArray(users.role, ["organiser", "co_organiser"]))).map((u) => u.id);
+    for (const cup of soon) {
+      const [{ n }] = await tx.select({ n: count() }).from(entries).where(and(eq(entries.cupId, cup.id), eq(entries.status, "approved")));
+      await notify(tx, team, `${cup.name} ${cup.startsAt! > new Date() ? "starts within a day" : "is past its start time"} with ${n} of ${cup.capacity} players confirmed. Make the draw or choose a new date.`, `/organiser/cups/${cup.id}`);
     }
   });
   await db.update(scoreReports).set({ shot: null }).where(and(isNotNull(scoreReports.shot), lt(scoreReports.createdAt, new Date(Date.now() - 14 * 86_400_000))));

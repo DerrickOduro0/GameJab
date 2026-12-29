@@ -7,6 +7,7 @@ import Organiser from "@/components/Organiser";
 import { ActionButton } from "@/components/ui";
 import { requireCupStaff } from "@/lib/auth";
 import { getDb } from "@/lib/db";
+import { isOverdue } from "@/lib/status";
 import { cups, entries, matches, scoreReports, users } from "@/lib/db/schema";
 
 const TILES = [
@@ -37,7 +38,7 @@ export default async function Page() {
       <h2>Cups</h2>
       {list.length ? <ul className="cups">{list.map((cup) => {
         const wait = pending.get(cup.id), calls = disputed.get(cup.id);
-        return <CupCard key={cup.id} cup={cup} players={confirmed.get(cup.id) ?? 0} href={`/organiser/cups/${cup.id}`} note={calls ? `${calls} ${calls === 1 ? "score needs" : "scores need"} you` : wait ? `${wait} waiting for you to confirm` : "Nothing waiting"} />;
+        return <CupCard key={cup.id} cup={cup} players={confirmed.get(cup.id) ?? 0} href={`/organiser/cups/${cup.id}`} note={calls ? `${calls} ${calls === 1 ? "score needs" : "scores need"} you` : isOverdue(cup) ? "Past its start time" : wait ? `${wait} waiting for you to confirm` : "Nothing waiting"} />;
       })}</ul> : <div className="card"><p>No cups yet. Create your first one, open sign-ups, and share the link.</p></div>}
       {process.env.NODE_ENV !== "production" && me.role === "organiser" && <div className="card"><h3>Sample data</h3>
         <p>Fills the site with made-up players, posts, comments and three cups, so you can try everything. Your own data is left alone. This box doesn&apos;t appear on the live site.</p>

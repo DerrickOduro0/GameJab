@@ -1,5 +1,5 @@
 import Link from "next/link";
-import CupBracket from "@/components/CupBracket";
+import ForYou from "@/components/ForYou";
 import CupCard from "@/components/CupCard";
 import Highlights from "@/components/Highlights";
 import { LiveRefresh } from "@/components/Live";
@@ -9,6 +9,7 @@ import Strip from "@/components/Strip";
 import { TopPlayers } from "@/components/Table";
 import { ComingUp, hasStream, Scoreboard, Stream } from "@/components/Watch";
 import { getMe } from "@/lib/auth";
+import { nextSteps } from "@/lib/next";
 import { listPosts } from "@/lib/community";
 import { getFeaturedCup, getLeaderboard, getPulse, getScores, getSettings, listCups, listVideos } from "@/lib/queries";
 
@@ -19,51 +20,55 @@ const HOW = [
   ["Report", "You both enter the score. When it matches, the winner moves on.", "M9 16.200l-4-4L3.600 13.600 9 19 20.400 7.600 19 6.200z"],
 ];
 
+const Head = ({ title, href, all }: { title: string; href: string; all: string }) => <div className="ends"><h2>{title}</h2><Link href={href}>{all}</Link></div>;
+
 export default async function Home() {
   const [me, view, scores, cups, videos, board, settings, talk, pulse] = await Promise.all([
-    getMe(), getFeaturedCup(), getScores(), listCups(), listVideos(3), getLeaderboard(), getSettings(), listPosts({ limit: 5 }), getPulse(),
+    getMe(), getFeaturedCup(), getScores(), listCups(), listVideos(3), getLeaderboard(), getSettings(), listPosts({ limit: 3 }), getPulse(),
   ]);
-  const open = cups.filter((c) => c.cup.status === "open");
-  const stats = [["players", pulse.players], ["matches played", pulse.matches], ["goals", pulse.goals], ["posts", pulse.posts]] as const;
+  const steps = me ? await nextSteps(me) : [];
+  const others = cups.filter((c) => c.cup.id !== view?.cup.id).sort((a, b) => Number(b.cup.status === "open") - Number(a.cup.status === "open")).slice(0, 3);
+  const stats = [["players", pulse.players], ["matches", pulse.matches], ["goals", pulse.goals], ["posts", pulse.posts]] as const;
+  const aside = [
+    view && view.matches.length > 0 && <ComingUp key="next" view={view} />,
+    board.table.length > 0 && <div key="top" className="card"><div className="ends"><h3>Top players</h3><Link href="/leaderboard">Rankings</Link></div><TopPlayers rows={board.table} /></div>,
+    settings.whatsappUrl && <div key="chat" className="card call"><h3>Live chat</h3><p>Talk with other players in the WhatsApp group.</p><a className="btn small" href={settings.whatsappUrl} target="_blank" rel="noopener">Join on WhatsApp</a></div>,
+  ].filter(Boolean);
   return (
     <>
       <LiveRefresh seconds={view?.cup.status === "live" ? 15 : 60} />
       <Strip cards={scores} />
-      <section className="hero">
+      {me && <ForYou name={me.username} steps={steps} />}
+      {(view || !me) && <section className="hero">
         <Stadium />
         <div className="in">
           <div>
-            <h1>{view?.cup.name ?? "The next cup is coming"}</h1>
+            <h1>{view?.cup.name ?? "eFootball Mobile cups, played by you"}</h1>
             <p>{view?.cup.about || "Knockout eFootball Mobile, played by the community. One match per round, and the winner goes through."}</p>
             <div className="acts">
-              {view && <Link className="btn" href={`/cups/${view.cup.slug}`}>{view.cup.status === "open" ? "Enter this cup" : "Follow the cup"}</Link>}
-              <Link className="btn ghost" href={me ? "/community/new" : "/signup"}>{me ? "Post something" : "Join the community"}</Link>
+              {view && <Link className="btn" href={`/cups/${view.cup.slug}`}>{view.cup.status === "open" ? "Enter this cup" : view.cup.status === "finished" ? "See the cup" : "Follow the cup"}</Link>}
+              {!me && <Link className={view ? "btn ghost" : "btn"} href="/signup">Join the community</Link>}
               {view?.cup.sample && <span className="tag">Sample data</span>}
             </div>
           </div>
           {view && <Scoreboard view={view} />}
         </div>
-      </section>
-      <section className="pulse"><dl className="in">{stats.map(([label, n]) => <div key={label}><dd>{n.toLocaleString("en-GB")}</dd><dt>{n === 1 ? label.replace(/^(player|goal|post)s$/, "$1").replace("matches", "match") : label}</dt></div>)}</dl></section>
+      </section>}
+      {/* The totals only appear once there's something to be proud of. */}
+      {pulse.matches >= 10 && <section className="pulse"><dl className="in">{stats.map(([label, n]) => <div key={label}><dd>{n.toLocaleString("en-GB")}</dd><dt>{label}</dt></div>)}</dl></section>}
+      {!me && <section className="band"><div className="in"><h2>How it works</h2><ol className="steps">{HOW.map(([t, d, icon]) => <li key={t}><svg viewBox="0 0 24 24" aria-hidden><path d={icon} fillRule="evenodd" /></svg><div><h3>{t}</h3><p>{d}</p></div></li>)}</ol></div></section>}
 
-      <section className="band"><div className="in hub">
+      <section className={me ? "band" : "band alt"}><div className={aside.length ? "in hub" : "in"}>
         <div className="lane">
           {view && hasStream(view) && <Stream view={view} tiktok={settings.tiktokUrl} />}
-          <div className="ends"><h2>What players are saying</h2><Link href="/community">See everything</Link></div>
+          <Head title="From the community" href="/community" all="All posts" />
           {talk.posts.length ? talk.posts.map((p) => <PostCard key={p.id} post={p} />) : <div className="card"><h3>Start the conversation</h3><p>Share a tactic, ask for squad help or find someone to play.</p><Link className="btn" href="/community/new">Write the first post</Link></div>}
         </div>
-        <aside>
-          {view && view.matches.length > 0 && <ComingUp view={view} />}
-          {board.table.length > 0 && <div className="card"><div className="ends"><h3>Top players</h3><Link href="/leaderboard">Full table</Link></div><TopPlayers rows={board.table} /></div>}
-          {settings.whatsappUrl && <div className="card call"><h3>Live chat</h3><p>Talk with other players in the WhatsApp group.</p><a className="btn small" href={settings.whatsappUrl} target="_blank" rel="noopener">Join on WhatsApp</a></div>}
-        </aside>
+        {aside.length > 0 && <aside>{aside}</aside>}
       </div></section>
-
-      {cups.length > 0 && <section className="band alt"><div className="in"><div className="ends"><h2>{open.length ? "Cups you can enter" : "Cups"}</h2><Link href="/cups">All cups</Link></div>
-        <ul className="cups">{[...open, ...cups.filter((c) => c.cup.status !== "open")].slice(0, 3).map((c) => <CupCard key={c.cup.id} {...c} href={`/cups/${c.cup.slug}`} />)}</ul></div></section>}
-      {view && view.matches.length > 1 && <section className="band"><div className="in"><div className="ends"><h2>{view.cup.name} bracket</h2><Link href={`/cups/${view.cup.slug}`}>Cup page</Link></div><CupBracket view={view} /></div></section>}
-      {videos.length > 0 && <section className="band alt"><div className="in"><div className="ends"><h2>Highlights</h2><Link href="/highlights">All highlights</Link></div><Highlights videos={videos} /></div></section>}
-      <section className="band"><div className="in"><h2>How it works</h2><ol className="steps">{HOW.map(([t, d, icon]) => <li key={t}><svg viewBox="0 0 24 24" aria-hidden><path d={icon} fillRule="evenodd" /></svg><h3>{t}</h3><p>{d}</p></li>)}</ol></div></section>
+      {videos.length > 0 && <section className={me ? "band alt" : "band"}><div className="in"><Head title="Highlights" href="/highlights" all="All highlights" /><Highlights videos={videos} /></div></section>}
+      {others.length > 0 && <section className="band"><div className="in"><Head title="More cups" href="/cups" all="All cups" />
+        <ul className="cups">{others.map((c) => <CupCard key={c.cup.id} {...c} href={`/cups/${c.cup.slug}`} />)}</ul></div></section>}
     </>
   );
 }

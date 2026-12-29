@@ -7,15 +7,15 @@ const icons: Record<string, string> = {
   "/cups": "M4 4h6v5H7v6h3v5H4v-5h1V9H4zM14 9h6v6h-6v-2h-3v-2h3z",
   "/community": "M3 4h18v12h-9l-5 5v-5H3z",
   "/leaderboard": "M4 13h4v7H4zM10 5h4v15h-4zM16 10h4v10h-4z",
-  "/highlights": "M3 4h18v16H3zM10 8v8l6-4z",
   "/me": "M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4 21c0-5 3-7 8-7s8 2 8 7z",
 };
 
 export default function Nav({ username, desk }: { username: string | null; desk: string | null }) {
   const path = usePathname();
   const you = username ? `/players/${username}` : "/login";
-  const links = [["/", "Home"], ["/cups", "Cups"], ["/community", "Community"], ["/highlights", "Highlights"], ["/leaderboard", "Table"], ...(desk ? [[desk, "Dashboard"]] : []), [you, username ? "You" : "Sign in"]];
-  const here = (href: string) => (href === "/" ? path === "/" : path === href || path.startsWith(`${href}/`)) ? "page" : undefined;
+  const links = [["/", "Home"], ["/cups", "Cups"], ["/community", "Community"], ["/leaderboard", "Rankings"], ...(desk ? [[desk, "Dashboard"]] : []), [you, username ? "You" : "Sign in"]];
+  const at = path === "/highlights" ? "/community" : path; // highlights are part of the community
+  const here = (href: string) => (href === "/" ? at === "/" : at === href || at.startsWith(`${href}/`)) ? "page" : undefined;
   return (
     <nav className="nav" aria-label="Main">
       {links.map(([href, label]) => (

@@ -59,6 +59,7 @@ export const cups = pgTable("cups", {
   capacity: integer("capacity").notNull().default(16),
   status: cupStatus("status").notNull().default("draft"),
   startsAt: when("starts_at"),
+  warnedAt: when("warned_at"), // when organisers were told it starts soon and isn't drawn
   streamUrl: text("stream_url").notNull().default(""),
   sample: boolean("sample").notNull().default(false),
   createdAt: createdAt(),

@@ -17,6 +17,9 @@ import { videoProblem } from "@/lib/video-check";
 
 const refresh = () => revalidatePath("/", "layout");
 
+const PAST = "That kick-off time has already passed. Choose a later one.";
+const past = (d: Date | null) => d !== null && d.getTime() < Date.now() - 5 * 60_000;
+
 function shuffle<T>(list: T[]): T[] {
   const out = [...list];
   for (let i = out.length - 1; i > 0; i--) {
@@ -38,6 +41,7 @@ export async function createCup(_: FormState, data: FormData): Promise<FormState
   await requireCupStaff();
   const form = cupForm.safeParse(fields(data));
   if (!form.success) return firstError(form.error);
+  if (past(form.data.startsAt)) return fail(PAST);
   const problem = await videoProblem(form.data.streamUrl);
   if (problem) return fail(problem);
   const id = await (await getDb()).transaction(async (tx) =>
@@ -57,7 +61,9 @@ export async function updateCup(id: number, _: FormState, data: FormData): Promi
     if (!cup) return fail("That cup no longer exists.");
     const [{ n }] = await tx.select({ n: count() }).from(entries).where(and(eq(entries.cupId, id), ne(entries.status, "declined")));
     if (form.data.capacity < n) return fail(`There are already ${n} entries, so the cup can't be smaller than that.`);
-    await tx.update(cups).set(form.data).where(eq(cups.id, id));
+    const moved = form.data.startsAt?.getTime() !== cup.startsAt?.getTime();
+    if (moved && past(form.data.startsAt) && (cup.status === "draft" || cup.status === "open" || cup.status === "closed")) return fail(PAST);
+    await tx.update(cups).set({ ...form.data, ...(moved && { warnedAt: null }) }).where(eq(cups.id, id));
     return done("Details saved.");
   });
   refresh();

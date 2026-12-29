@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { roundName } from "@/lib/cup";
 import { formatWhen } from "@/lib/format";
+import { isOverdue } from "@/lib/status";
 import type { CupView } from "@/lib/queries";
 import { Trophy } from "./Bits";
 import { Crest } from "./Crest";
@@ -19,7 +20,7 @@ export function Scoreboard({ view }: { view: CupView }) {
   if (view.champion && view.cup.status === "finished") return <div className="board win"><Trophy size={64} /><p>Champion</p><strong>{view.champion.name}</strong></div>;
   if (!m?.home || !m.away) return (
     <div className="board"><p>{view.cup.status === "open" ? "Places confirmed" : "Players confirmed"}</p><strong>{view.players.length} <small>of {view.cup.capacity}</small></strong>
-      {view.cup.startsAt && <><Countdown to={view.cup.startsAt.toISOString()} /><p>{formatWhen(view.cup.startsAt)}</p></>}</div>
+      {isOverdue(view.cup) ? <p className="count-late">New start time coming soon</p> : view.cup.startsAt && <><Countdown to={view.cup.startsAt.toISOString()} /><p>{formatWhen(view.cup.startsAt)}</p></>}</div>
   );
   const live = m.state === "live";
   return (

@@ -16,7 +16,7 @@ import { cups, entries, matches, scoreReports, type Entry } from "@/lib/db/schem
 import { formatWhen, toLocalInput } from "@/lib/format";
 import { viewCup, type MatchView } from "@/lib/queries";
 import { sameScore, sayScore } from "@/lib/results";
-import { STATUS } from "@/lib/status";
+import { isOverdue, STATUS } from "@/lib/status";
 
 const wa = (phone: string) => `https://wa.me/${phone.replace(/\D/g, "")}`;
 
@@ -89,8 +89,10 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
     live: "Players report their own scores, and winners move forward when both agree. Anything marked “Needs you” is yours to decide.",
     finished: `${view.champion?.name} won the cup.`,
   }[cup.status];
+  const late = isOverdue(cup);
   return (
     <Organiser title={cup.name} actions={<span className={`status ${cup.status}`}>{STATUS[cup.status]}</span>}>
+      {late && <div className="card warn"><h3>The start time has passed</h3><p>{approved.length > 1 ? "Make the draw to start now, or choose a new date under Details." : "You need at least 2 confirmed players. Choose a new date and share the link."} Players see “New start time coming soon” until then.</p><a className="btn small" href="#details">Choose a new date</a></div>}
       <div className="card next"><p>{next}</p><div className="acts">
         {(cup.status === "draft" || cup.status === "closed") && <ActionButton className="btn" action={setSignups.bind(null, id, true)}>Open sign-ups</ActionButton>}
         {cup.status === "open" && <ActionButton className="btn line" action={setSignups.bind(null, id, false)}>Close sign-ups</ActionButton>}
@@ -119,7 +121,7 @@ export default async function Page({ params }: { params: Promise<{ id: string }>
           {owner && <Field label="WhatsApp number" hint="Optional. With country code, like +233 24 123 4567."><input name="phone" type="tel" maxLength={24} /></Field>}</ActionForm></details>}
       </div>
 
-      <h2>Details</h2>
+      <h2 id="details">Details</h2>
       <CupForm cup={cup} action={updateCup.bind(null, id)} submit="Save details" />
 
       {owner && <><h2>Danger zone</h2>

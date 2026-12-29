@@ -12,7 +12,7 @@ import { Crest } from "@/components/Crest";
 import { isBye, roundName } from "@/lib/cup";
 import { formatWhen } from "@/lib/format";
 import { getCup, getSettings } from "@/lib/queries";
-import { STATUS } from "@/lib/status";
+import { isOverdue, STATUS } from "@/lib/status";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -36,7 +36,7 @@ export default async function CupPage({ params }: Props) {
         {cup.about && <p>{cup.about}</p>}
         <dl className="facts">
           <div><dt>Players</dt><dd>{players.length} of {cup.capacity}</dd></div>
-          {cup.startsAt && <div><dt>First round</dt><dd>{formatWhen(cup.startsAt)}</dd></div>}
+          {cup.startsAt && <div><dt>First round</dt><dd>{isOverdue(cup) ? "New time coming soon" : formatWhen(cup.startsAt)}</dd></div>}
           {cup.prize && <div><dt>Prize</dt><dd>{cup.prize}</dd></div>}
           {champion && cup.status === "finished" && <div><dt>Champion</dt><dd>{champion.name}</dd></div>}
         </dl>
