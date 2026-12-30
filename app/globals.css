@@ -1,6 +1,6 @@
 /* GameJab. Black, with yellow to act, blue beside it, and red only for live. */
 :root {
-  --bg: #000000; --deep: #000000; --panel: #0e1016; --raise: #1c202b; --line: #272b37; --edge: #747d98; --blue: #2342ff; --coral: #4d6bff; --sky: #5cc4ff; --pink: #9db4ff;
+  --bg: #0a0b0f; --deep: #07080b; --panel: #14161e; --raise: #21252f; --line: #2b2f3c; --edge: #747d98; --blue: #2342ff; --coral: #4d6bff; --sky: #5cc4ff; --pink: #9db4ff;
   --ink: #f7f8fa; --soft: #aeb4c2; --go: #ffd60a; --on: #1a1600; --live: #d9262e; --gold: #f2c14e; --bad: #ff9c94; --good: #a8d1ff;
   --font: "Archivo Variable", system-ui, sans-serif; --gutter: max(4vw, 16px); --r: 9px;
 }

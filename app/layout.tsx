@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   description: "The eFootball Mobile community. Enter knockout cups, follow live brackets, and talk tactics with other players.",
   appleWebApp: { capable: true, title: "GameJab", statusBarStyle: "black" },
 };
-export const viewport: Viewport = { themeColor: "#000000", colorScheme: "dark", viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#0a0b0f", colorScheme: "dark", viewportFit: "cover" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   after(remindersOnVisit);
