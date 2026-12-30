@@ -21,14 +21,15 @@ export default async function Register({ view }: { view: CupView }) {
   const left = Math.max(0, cup.capacity - players.length);
   return (
     <div className="card register">
-      <h3>Enter {cup.name}</h3>
+      <h3>{entry?.status === "approved" ? "You're in" : entry?.status === "pending" ? "Entry sent" : `Enter ${cup.name}`}</h3>
       <div className="meter" role="img" aria-label={`${players.length} of ${cup.capacity} places confirmed`}>
         {Array.from({ length: cup.capacity }, (_, i) => <i key={i} className={i < players.length ? "on" : undefined} />)}
       </div>
       <p>{left} of {cup.capacity} places left to confirm</p>
       {full && !entry ? <p><b>Every place has been taken.</b> If someone drops out, a place opens here.</p> : !me ? <div className="acts"><Link className="btn" href={`/signup?next=/cups/${cup.slug}`}>Create an account to enter</Link><Link className="btn line" href={`/login?next=/cups/${cup.slug}`}>Sign in</Link></div>
         : entry ? <>
-          <p><b>{entry.status === "approved" ? "Your place is confirmed." : entry.status === "pending" ? "Your entry is in. The organiser will confirm it soon." : "Your entry wasn't accepted this time."}</b></p>
+          <p><b>{entry.status === "approved" ? "Your place is confirmed. We'll tell you when the draw is made." : entry.status === "pending" ? "Your entry is in. The organiser will confirm it soon." : "Your entry wasn't accepted this time."}</b></p>
+          {entry.status !== "declined" && <div className="acts"><Link className="btn small" href={`/cups/${cup.slug}?view=chat`}>Say hello in the chat</Link><Link className="btn small line" href={`/cups/${cup.slug}?view=players`}>See who&apos;s in</Link></div>}
           {entry.status !== "declined" && <ActionButton action={withdraw.bind(null, cup.id)} className="btn small line" confirm="Tap to leave the cup">Leave this cup</ActionButton>}
         </> : (
           <ActionForm key={saved?.gameName} action={register.bind(null, cup.id)} submit="Enter this cup">

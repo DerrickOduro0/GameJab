@@ -8,6 +8,7 @@ import Picture from "@/components/Picture";
 import { groupColour } from "@/lib/shape";
 import Register from "@/components/Register";
 import Room from "@/components/Room";
+import { whenText } from "@/components/Match";
 import { hasNew } from "@/lib/room-data";
 import Link from "next/link";
 import Back from "@/components/Back";
@@ -21,7 +22,7 @@ import { getMe, runsCups } from "@/lib/auth";
 import { isBye } from "@/lib/cup";
 import { explain } from "@/lib/league";
 import { formatWhen } from "@/lib/format";
-import { getCup, type MatchView } from "@/lib/queries";
+import { entryIn, getCup, type MatchView } from "@/lib/queries";
 import { isOverdue, STATUS } from "@/lib/status";
 
 const grouped = (list: MatchView[]) => [...new Set(list.map((m) => m.grp ?? 0))].sort((a, b) => a - b).map((g) => [g, list.filter((m) => (m.grp ?? 0) === g)] as const);
@@ -44,12 +45,15 @@ export default async function CupPage({ params, searchParams }: Props) {
   const parts = [...Array.from({ length: rounds }, (_, r) => ["ko", r] as const), ...Array.from({ length: days }, (_, r) => ["table", r] as const)]
     .map(([stage, r]) => ({ key: stage + r, list: matches.filter((m) => m.stage === stage && m.round === r && !(stage === "ko" && isBye(m))), title: stage === "table" ? `Matchday ${r + 1}` : matches.find((m) => m.stage === "ko" && m.round === r)!.label }));
   const now = parts.find((p) => p.list.some((m) => m.state !== "done" && m.home && m.away))?.key ?? parts[0]?.key;
-  const open = cup.status === "open";
+  const open = cup.status === "open", entry = me ? await entryIn(cup.id, me.id) : null, inside = entry && entry.status !== "declined";
+  // The match this person should be playing, one tap away from every tab.
+  const next = entry && cup.status === "live" ? matches.filter((m) => m.state !== "done" && m.home && m.away && (m.homeId === entry.id || m.awayId === entry.id)).sort((a, b) => ((a.playAt ?? a.dueAt)?.getTime() ?? 0) - ((b.playAt ?? b.dueAt)?.getTime() ?? 0))[0] : undefined;
+  const rival = next && (next.homeId === entry!.id ? next.away : next.home)!;
   const showing = live.find((x) => matches.some((m) => m.id === x.matchId));
   const here = `/cups/${cup.slug}`;
   const tabs = [
     ...(rounds ? [["bracket", days ? "Knockout" : "Bracket"]] : []), ...(tables.length ? [["table", tables.length > 1 ? "Groups" : "Table"]] : []),
-    ...(matches.length ? [["matches", "Matches"]] : []), ["info", "Info"], ["chat", "Chat"],
+    ...(matches.length ? [["matches", "Matches"]] : []), ["info", "Info"], ["players", `Players ${players.length}`], ["chat", "Chat"],
   ] as [string, string][];
   const asked = (await searchParams).view;
   const tab = tabs.find(([k]) => k === asked)?.[0] ?? tabs[0][0];
@@ -59,9 +63,10 @@ export default async function CupPage({ params, searchParams }: Props) {
       <section className="cuphead"><CupArt name={cup.name} done={cup.status === "finished"} /><div className="in headline">
         <div><Back href="/cups">Cups</Back><span className={`status ${cup.status}`}>{STATUS[cup.status]}</span><h1>{cup.name}</h1>
           <p>{champion && cup.status === "finished" ? `Won by ${champion.name}` : `${players.length} of ${cup.capacity} players`}{cup.prize && `, prize: ${cup.prize}`}{cup.sample && ", sample data"}</p></div>
-        {open && tab !== "info" ? <Link className="btn small" href={`${here}#enter`}>Enter</Link> : !runsCups(me) && <Share title={cup.name} className="btn small ghost" />}{runsCups(me) && <Link className="btn small ghost" href={`/organiser/cups/${cup.id}`}>Manage</Link>}
+        {inside && open ? <span className="status inside">{entry.status === "approved" ? "You're in" : "Entry sent"}</span> : open && tab !== "info" ? <Link className="btn small" href={`${here}#enter`}>Enter</Link> : !runsCups(me) && <Share title={cup.name} className="btn small ghost" />}{runsCups(me) && <Link className="btn small ghost" href={`/organiser/cups/${cup.id}`}>Manage</Link>}
       </div></section>
       <div className="cuptabs"><Halves links={tabs.map(([k, label]) => [k === tabs[0][0] ? here : `${here}?view=${k}`, label])} on={tab === tabs[0][0] ? here : `${here}?view=${tab}`} dot={tab !== "chat" && (await hasNew(me, "cup", cup.id)) ? `${here}?view=chat` : undefined} /></div>
+      {next && rival && tab !== "chat" && <div className="cupnext"><Link className="card strip" href={`/matches/${next.id}`}><Crest name={rival.name} look={rival.look} size={34} /><span><b>Your next match: {rival.name}</b><small>{whenText(next)}</small></span><i>Open</i></Link></div>}
       {showing && tab !== "chat" && tab !== "info" && <section className="band"><div className="in"><OnAir live={showing} /></div></section>}
       {tab === "chat" ? <Room title={cup.name} room={`cup-${cup.id}`} path={`${here}?view=chat`} empty="No messages yet. Say hello to the other players." /> : <section className="band page"><div className="in">
         {tab === "bracket" && <><CupBracket view={view} /><div className="acts mid"><Picture src={`${here}/picture?of=bracket`} title={`${cup.name} bracket`} /></div></>}
@@ -74,8 +79,8 @@ export default async function CupPage({ params, searchParams }: Props) {
               {cup.startsAt && <dl className="facts"><div><dt>Starts</dt><dd>{isOverdue(cup) ? "New date coming soon" : formatWhen(cup.startsAt)}</dd></div></dl>}</div>
             {cup.rules && <div className="card"><h3>Rules</h3><ul className="rules">{cup.rules.split("\n").filter((x) => x.trim()).map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
           </div>
-          <aside><div className="card"><h3>Players</h3>{players.length ? <ul className="players">{players.map((p) => <li key={p.id} className="team"><Crest name={p.name} look={p.look} size={18} />{p.username ? <Link href={`/players/${p.username}`}>{p.name}</Link> : p.name}</li>)}</ul> : <p>Nobody is confirmed yet.</p>}</div></aside>
         </div>}
+        {tab === "players" && <div className="slim">{players.length ? <ul className="players full">{players.map((p) => <li key={p.id} className="team"><Crest name={p.name} look={p.look} size={26} />{p.username ? <Link href={`/players/${p.username}`}>{p.name}</Link> : p.name}</li>)}</ul> : <p className="empty">Nobody is confirmed yet. {open && "Be the first."}</p>}</div>}
       </div></section>}
     </>
   );

@@ -161,3 +161,7 @@ export const getScores = cache(async (): Promise<ScoreCard[]> => {
   const next = sorted.filter((c) => c.match.state !== "done"), past = sorted.filter((c) => c.match.state === "done");
   return [...next.slice(0, Math.max(8, 14 - past.length)), ...past].slice(0, 14);
 });
+
+// Where this person stands in a cup: waiting, in, or turned down.
+export const entryIn = async (cupId: number, userId: number) => (await (await getDb()).select({ id: entries.id, status: entries.status }).from(entries).where(and(eq(entries.cupId, cupId), eq(entries.userId, userId))))[0] ?? null;
+export const cupsOf = async (userId: number) => new Map((await (await getDb()).select({ cupId: entries.cupId, status: entries.status }).from(entries).where(eq(entries.userId, userId))).map((e) => [e.cupId, e.status]));

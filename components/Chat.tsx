@@ -15,8 +15,10 @@ import { PictureProblem, shrink, type Shrunk } from "@/lib/shrink";
 import Zoom from "./Zoom";
 
 type Mine = { id: number; name: string; look: Look | null };
+const PULL = 52; // how far a message has to be pulled before letting go answers it
+const onlyEmoji = (t: string) => t.length < 24 && /^(?:\p{Extended_Pictographic}[\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}]*\s?){1,6}$/u.test(t);
 type Waiting = { key: number; text: string; shot: Shrunk | null; sticker: StickerKey | null; quote: Msg["quote"]; error?: string; sent?: number };
-const ICON = { photo: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9h.01", send: "M3 4l18 8-18 8 3-8zM6 12h8", face: "M12 3a9 9 0 1 0 9 9h-5a4 4 0 0 1-4-4zM14 3.300V8a2 2 0 0 0 2 2h4.700zM8.500 10.500v1M15.500 13.500c-1 2-5 2.500-7 .5", x: "M6 6l12 12M18 6L6 18", dots: "M5 12h.01M12 12h.01M19 12h.01", back: "M15 5l-7 7 7 7", down: "M12 5v14M6 13l6 6 6-6" };
+const ICON = { photo: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9h.01", send: "M3 4l18 8-18 8 3-8zM6 12h8", face: "M12 3a9 9 0 1 0 9 9h-5a4 4 0 0 1-4-4zM14 3.300V8a2 2 0 0 0 2 2h4.700zM8.500 10.500v1M15.500 13.500c-1 2-5 2.500-7 .5", x: "M6 6l12 12M18 6L6 18", dots: "M5 12h.01M12 12h.01M19 12h.01", back: "M15 5l-7 7 7 7", reply: "M10 6L4 12l6 6M4 12h10a6 6 0 0 1 6 6v1", down: "M12 5v14M6 13l6 6 6-6" };
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>;
 const Names = ({ text }: { text: string }) => <>{text.split(/((?<![\w.-])@[a-z0-9_.-]{3,30})/i).map((t, i) => (i % 2 ? <b key={i} className="at">{t}</b> : t))}</>;
 const swap = (list: Reacted, pick: Reaction): Reacted => {
@@ -30,7 +32,7 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
   const [waiting, setWaiting] = useState<Waiting[]>([]);
   const [quote, setQuote] = useState<Msg | null>(null), [open, setOpen] = useState<Msg | null>(null), [why, setWhy] = useState(false), [note, setNote] = useState("");
   const [tray, setTray] = useState(false), [text, setText] = useState(""), [below, setBelow] = useState(0), [typing, setTyping] = useState(false);
-  const [shot, setShot] = useState<Shrunk | null>(null), [busy, setBusy] = useState(false), [oops, setOops] = useState(""), [zoom, setZoom] = useState<string | null>(null);
+  const [shot, setShot] = useState<Shrunk | null>(null), [busy, setBusy] = useState(false), [oops, setOops] = useState(""), [away, setAway] = useState(false), [tip, setTip] = useState(false), [zoom, setZoom] = useState<string | null>(null);
   const files = useRef<HTMLInputElement>(null), mineUrls = useRef(new Map<number, string>()); // pictures sent from here show at once, without being fetched again
   const frame = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), input = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDialogElement>(null);
   const now = useRef(data), bottom = useRef(true), hold = useRef<ReturnType<typeof setTimeout>>(undefined), opened = useRef(0), keep = useRef<number | null>(null), key = useRef(0), read = useRef(readTo);
@@ -180,6 +182,19 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
     if (!t.trim() && !t.includes("\n")) e.querySelectorAll("br").forEach((b) => b.remove());
     setText(t);
   }
+  // Half-written words are still here after a look at another page, and the two gestures are explained once.
+  useEffect(() => {
+    if (!me) return;
+    try {
+      const draft = sessionStorage.getItem(`draft:${room}`);
+      if (draft) write(draft);
+      if (matchMedia("(pointer: coarse)").matches && now.current.msgs.length && !localStorage.getItem("chat-tip")) { localStorage.setItem("chat-tip", "1"); setTip(true); }
+    } catch {}
+    const t = setTimeout(() => setTip(false), 9000);
+    return () => clearTimeout(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const started = useRef(false);
+  useEffect(() => { if (!started.current) { started.current = true; return; } try { if (text) sessionStorage.setItem(`draft:${room}`, text); else sessionStorage.removeItem(`draft:${room}`); } catch {} }, [text, room]);
   const image = (d: DataTransfer) => [...d.files].find((f) => f.type.startsWith("image/"));
 
   async function send(what: { text: string; sticker: StickerKey | null; shot: Shrunk | null }, q: Msg["quote"], old?: number) {
@@ -201,6 +216,43 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
 
   const show = (m: Msg) => { setOpen(m); setWhy(false); setNote(""); opened.current = Date.now(); if (!sheet.current?.open) sheet.current?.showModal(); };
   const shut = () => sheet.current?.close();
+  // Pulling a message to the right answers it, and two quick taps love it. The row is moved directly, so it follows the finger.
+  const pull = useRef<{ x: number; y: number; row: HTMLElement; on: boolean; far: number } | null>(null), tapped = useRef({ id: 0, at: 0 });
+  const reply = (m: Msg) => { setQuote(m); input.current?.focus(); };
+  const rest = () => {
+    const p = pull.current;
+    pull.current = null;
+    if (!p?.on) return 0;
+    opened.current = Date.now(); // so letting go over a picture doesn't open it
+    p.row.classList.remove("pulling"); p.row.style.transform = ""; p.row.style.removeProperty("--pull");
+    return p.far;
+  };
+  const swipe = (m: Msg) => ({
+    onPointerDown: (e: PointerEvent<HTMLElement>) => { if (me && e.pointerType === "touch" && e.isPrimary && e.clientX > 24) pull.current = { x: e.clientX, y: e.clientY, row: e.currentTarget, on: false, far: 0 }; },
+    onPointerMove: (e: PointerEvent<HTMLElement>) => {
+      const p = pull.current;
+      if (!p) return;
+      const x = e.clientX - p.x, y = Math.abs(e.clientY - p.y);
+      if (!p.on) {
+        if (x < -12 || (y > 12 && y > x)) { pull.current = null; return; }
+        if (x < 12 || x < y * 1.4) return;
+        p.on = true; clearTimeout(hold.current); p.row.classList.add("pulling"); p.row.setPointerCapture(e.pointerId);
+      }
+      const far = Math.max(0, Math.min(84, (x - 12) * 0.85));
+      if (far >= PULL && p.far < PULL) navigator.vibrate?.(10);
+      p.far = far;
+      p.row.style.transform = `translateX(${far}px)`; p.row.style.setProperty("--pull", String(Math.min(1, far / PULL)));
+    },
+    onPointerUp: (e: PointerEvent<HTMLElement>) => {
+      const swiped = pull.current?.on, far = rest();
+      if (swiped) { if (far >= PULL) reply(m); return; }
+      if (!me || e.pointerType !== "touch" || (e.target as HTMLElement).closest("a,button") || !(e.target as HTMLElement).closest(".bubble") || Date.now() - opened.current < 700) return;
+      const twice = tapped.current.id === m.id && Date.now() - tapped.current.at < 320;
+      tapped.current = { id: twice ? 0 : m.id, at: Date.now() };
+      if (twice && !m.reactions.some((r) => r.mine && r.kind === "love")) act(m, "love");
+    },
+    onPointerCancel: () => { rest(); },
+  });
   const press = (m: Msg) => ({
     onContextMenu: (e: MouseEvent) => { e.preventDefault(); clearTimeout(hold.current); show(m); },
     onPointerDown: (e: PointerEvent) => { if (e.pointerType === "touch") hold.current = setTimeout(() => { navigator.vibrate?.(12); show(m); }, 420); },
@@ -220,10 +272,10 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
   const offers = half === undefined ? [] : Object.values(data.people).map((p) => p.name).filter((n) => n !== me?.name && n.startsWith(half) && n !== half).slice(0, 4);
 
   const bubble = (m: { id?: number; text: string; sticker: string | null; quote: Msg["quote"]; pic?: Pic | null; shot?: Shrunk | null }, stamp: string) => { const local = m.shot?.url ?? mineUrls.current.get(m.id ?? 0), p = m.pic ?? m.shot; return <>
-    {m.quote && <button type="button" className="quote" onClick={() => jump(m.quote!.id)}>{m.quote.by && <b>{m.quote.by}</b>}<span>{m.quote.text}</span></button>}
+    {m.quote && <button type="button" className="quote" onClick={() => { if (Date.now() - opened.current > 700) jump(m.quote!.id); }}>{m.quote.by && <b>{m.quote.by}</b>}<span>{m.quote.text}</span></button>}
     {p && <button type="button" className="pic" aria-label="Open the picture" style={{ aspectRatio: `${p.w} / ${p.h}`, width: Math.round(Math.max(130, Math.min(250, (300 * p.w) / p.h))) }} onClick={() => { if (Date.now() - opened.current > 700) setZoom(local ?? picUrl(m.pic!.id)); }}>
       <img src={local ?? picUrl(m.pic!.id, true)} alt="" draggable={false} /></button>}
-    {isSticker(m.sticker) ? <Sticker name={m.sticker} size={112} /> : m.text ? <p><Names text={m.text} /></p> : !p && <p className="faded">Picture cleared</p>}
+    {isSticker(m.sticker) ? <Sticker name={m.sticker} size={112} /> : m.text ? <p className={onlyEmoji(m.text) ? "emoji" : undefined}><Names text={m.text} /></p> : !p && <p className="faded">Picture cleared</p>}
     <time>{stamp}</time></>; };
 
   let day = "", by: number | null | undefined, last = 0;
@@ -234,6 +286,7 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
         const t = e.currentTarget;
         bottom.current = t.scrollHeight - t.scrollTop - t.clientHeight < 60;
         clearTimeout(hold.current);
+        setAway(t.scrollHeight - t.scrollTop - t.clientHeight > 400);
         if (bottom.current) { if (below) setBelow(0); markSeen(); }
       }}>
         {data.more && <button type="button" className="btn small line earlier" onClick={older}>Earlier messages</button>}
@@ -246,7 +299,8 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
             <Fragment key={m.id}>
               {newDay && <p className="day-line" suppressHydrationWarning>{named(d)}</p>}
               {m.id === line && <p className="unread-line" id="unread">New messages</p>}
-              <div id={`c${m.id}`} className={`msg-row${mine ? " mine" : ""}${cont ? " cont" : ""}`}>
+              <div id={`c${m.id}`} className={`msg-row${mine ? " mine" : ""}${cont ? " cont" : ""}`} {...swipe(m)}>
+                {me && <i className="pull" aria-hidden><Icon d={ICON.reply} /></i>}
                 {!mine && (cont ? <i className="gap" /> : who ? <Link href={`/players/${who.name}`} aria-label={`${who.name}'s profile`}><Avatar name={who.name} look={who.look} size={30} /></Link> : <i className="gap" />)}
                 <div className="stack">
                   {!mine && !cont && <p className="from">{who ? <Link href={`/players/${who.name}`}>{who.name}</Link> : "Deleted player"}{who?.flag && <small>holds the flag</small>}{who && who.role !== "player" && <small className="staff-tag">{who.role === "moderator" ? "Moderator" : who.role === "organiser" ? "Organiser" : "Co-organiser"}</small>}</p>}
@@ -262,11 +316,12 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
           {w.error && <p className="oops" role="alert">{w.error} <button type="button" onClick={() => send(w, w.quote, w.key)}>Try again</button> <button type="button" onClick={() => { if (!text && !shot) { write(w.text); setShot(w.shot); } setWaiting((a) => a.filter((x) => x.key !== w.key)); }}>{w.text || w.shot ? "Edit" : "Remove"}</button></p>}</div></div>)}
       </div>
 
-      {below > 0 && <button type="button" className="newer" onClick={() => { setBelow(0); down(true); }}><Icon d={ICON.down} />{below} new</button>}
+      {(below > 0 || away) && <button type="button" className={`newer${below ? "" : " plain"}`} aria-label={below ? undefined : "Go to the newest message"} onClick={() => { setBelow(0); down(true); }}><Icon d={ICON.down} />{below > 0 && `${below} new`}</button>}
 
       {me ? <form className="say" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         {offers.length > 0 && <ul className="offers">{offers.map((n) => <li key={n}><button type="button" {...stay} onClick={() => { write(text.replace(/@[a-z0-9_.-]*$/i, `@${n} `)); input.current?.focus(); }}>@{n}</button></li>)}</ul>}
         {quote && <div className="answering"><span><b>{data.people[quote.by ?? 0]?.name ?? "Deleted player"}</b><small>{asQuote(quote)!.text}</small></span><button type="button" aria-label="Stop replying" {...stay} onClick={() => setQuote(null)}><Icon d={ICON.x} /></button></div>}
+        {tip && <p className="tip-line">Swipe a message to the right to reply. Tap it twice to love it.</p>}
         {oops && <p className="oops" role="alert">{oops}</p>}
         {(busy || shot) && <div className="holding">
           {shot && !busy ? <img src={shot.url} alt="Your picture" /> : <i />}<span>{busy ? "Getting it ready…" : "Add words if you like, then send"}</span>{shot && !busy && <button type="button" aria-label="Take the picture out" {...stay} onClick={() => setShot(null)}><Icon d={ICON.x} /></button>}</div>}
@@ -289,7 +344,7 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
           {why ? <><h3>What&apos;s wrong with it?</h3><ul>{REASONS.map((r) => <li key={r}><button type="button" onClick={() => { const f = new FormData(); f.set("reason", r); then(report("comment", open.id, null, f)); }}>{r}</button></li>)}</ul></> : <>
             <div className="pick-row">{(Object.keys(REACTIONS) as Reaction[]).map((k) => <button key={k} type="button" aria-label={k} aria-pressed={open.reactions.some((r) => r.mine && r.kind === k)} onClick={() => act(open, k)}>{REACTIONS[k]}</button>)}</div>
             <ul>
-              {me && <li><button type="button" onClick={() => { setQuote(open); shut(); setTimeout(() => input.current?.focus(), 60); }}>Reply</button></li>}
+              {me && <li><button type="button" onClick={() => { const m = open; shut(); setTimeout(() => reply(m), 60); }}>Reply</button></li>}
               {open.text && <li><button type="button" onClick={() => { navigator.clipboard?.writeText(open.text); shut(); }}>Copy</button></li>}
               {me && open.by === me.id && <li><button type="button" className="bad" onClick={() => then(deleteComment(open.id))}>Delete</button></li>}
               {me && open.by !== me.id && <li><button type="button" onClick={() => setWhy(true)}>Report</button></li>}
