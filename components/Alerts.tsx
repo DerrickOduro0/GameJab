@@ -16,7 +16,7 @@ export function AlertSync({ username }: { username: string }) {
   return null;
 }
 
-export default function Alerts({ username, publicKey }: { username: string; publicKey: string }) {
+function useAlerts(username: string, publicKey: string) {
   const [state, setState] = useState<"loading" | "off" | "on" | "blocked" | "iphone" | "none" | "busy">("loading");
   const [note, setNote] = useState("");
 
@@ -50,10 +50,25 @@ export default function Alerts({ username, publicKey }: { username: string; publ
     setState("off");
   }
 
+  return { state, note, turnOn, turnOff };
+}
+
+const IPHONE = "On iPhone, add GameJab to your Home Screen first: tap Share, then “Add to Home Screen”. Open it from there and turn alerts on.";
+
+// Shown right when alerts matter, such as just after joining a cup. It's gone once they're on.
+export function AlertNudge({ username, publicKey, why }: { username: string; publicKey: string; why: string }) {
+  const { state, note, turnOn } = useAlerts(username, publicKey), [was, setWas] = useState(false);
+  if (state === "on") return was ? <p className="nudge good">Alerts are on for this phone.</p> : null;
+  if (state !== "off" && state !== "busy" && state !== "iphone") return null;
+  return <div className="nudge"><p><b>Turn on phone alerts {why}.</b>{state === "iphone" && ` ${IPHONE}`}</p>{note && <p className="msg bad" role="status">{note}</p>}{state !== "iphone" && <button type="button" className="btn small" disabled={state === "busy"} onClick={() => { setWas(true); turnOn(); }}>{state === "busy" ? "One moment…" : "Turn on alerts"}</button>}</div>;
+}
+
+export default function Alerts({ username, publicKey }: { username: string; publicKey: string }) {
+  const { state, note, turnOn, turnOff } = useAlerts(username, publicKey);
   const text = {
     loading: "", busy: "One moment…", off: "Get an alert on this device when your match is close, a score needs you, or someone writes in your cups or replies to you.",
     on: "Alerts are on for this device.", blocked: "Alerts are blocked for this site. Allow notifications for it in your browser or phone settings, then come back.",
-    iphone: "On iPhone, add GameJab to your Home Screen first: tap Share, then “Add to Home Screen”. Open it from there and turn alerts on.", none: "This browser can't show alerts. Try Chrome, Edge, Firefox or Safari.",
+    iphone: IPHONE, none: "This browser can't show alerts. Try Chrome, Edge, Firefox or Safari.",
   }[state];
   return (
     <div className="card alerts"><h3>Phone alerts</h3><p>{text}</p>{note && <p className="msg bad" role="status">{note}</p>}

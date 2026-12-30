@@ -1,6 +1,7 @@
 "use server";
 import { and, eq, gt, inArray, notInArray, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { checkPassword, clientIp, endSession, hashPassword, hashToken, isBanned, overLimit, requireUser, safePath, startSession } from "@/lib/auth";
@@ -12,6 +13,8 @@ import { formatWhen } from "@/lib/format";
 import { getSettings } from "@/lib/queries";
 import { getProfile } from "@/lib/community";
 import { CHAMPION } from "@/lib/look";
+import { notify } from "@/lib/notify";
+import { INVITE_COOKIE } from "@/lib/site";
 import { hasBlockedWord, textProblem } from "@/lib/safety";
 
 // Names that could pass as staff or as Konami.
@@ -51,8 +54,11 @@ export async function signup(next: string, _: FormState, data: FormData): Promis
   const { username, password } = form.data;
   if (RESERVED.test(username) || hasBlockedWord(username, (await getSettings()).blockedWords)) return fail("That username isn't available.");
   if (await overLimit(`signup:${await clientIp()}`, 10, 60)) return fail("Too many new accounts from this connection. Try again in an hour.");
-  const [row] = await (await getDb()).insert(users).values({ username, passwordHash: await hashPassword(password) }).onConflictDoNothing().returning({ id: users.id });
+  const from = (await cookies()).get(INVITE_COOKIE)?.value;
+  const [host] = from ? await (await getDb()).select({ id: users.id }).from(users).where(eq(users.username, from.toLowerCase().slice(0, 40))) : [];
+  const [row] = await (await getDb()).insert(users).values({ username, passwordHash: await hashPassword(password), invitedBy: host?.id ?? null }).onConflictDoNothing().returning({ id: users.id });
   if (!row) return fail("That username is taken.");
+  if (host) { (await cookies()).delete(INVITE_COOKIE); await (await getDb()).transaction((tx) => notify(tx, [host.id], `${username} joined with your invite link.`, "/invite", "social")); }
   await startSession(row.id);
   redirect(safePath(next));
 }

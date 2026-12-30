@@ -26,8 +26,8 @@ export const versionOf = async (room: Room) => (await (await getDb()).select({ v
 export async function aboutRoom(db: Pick<Tx, "select">, kind: "lobby" | "cup" | "match", id: number) {
   if (kind === "lobby") return { title: "the community chat", href: "/community" };
   if (kind === "cup") {
-    const [c] = await db.select({ name: cups.name, slug: cups.slug, status: cups.status }).from(cups).where(eq(cups.id, id));
-    return c && c.status !== "draft" ? { title: c.name, href: `/cups/${c.slug}?view=chat` } : null;
+    const [c] = await db.select({ name: cups.name, slug: cups.slug, status: cups.status, hiddenAt: cups.hiddenAt }).from(cups).where(eq(cups.id, id));
+    return c && c.status !== "draft" && !c.hiddenAt ? { title: c.name, href: `/cups/${c.slug}?view=chat` } : null;
   }
   return (await db.select({ id: matches.id }).from(matches).where(eq(matches.id, id))).length ? { title: "a match", href: `/matches/${id}` } : null;
 }

@@ -1,18 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { signup } from "@/app/actions/account";
 import { ActionForm, Field } from "@/components/ui";
 import { getMe, safePath } from "@/lib/auth";
+import { INVITE_COOKIE } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Create an account" };
 
 export default async function Signup({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
   const next = safePath((await searchParams).next);
   if (await getMe()) redirect(next);
+  const from = (await cookies()).get(INVITE_COOKIE)?.value;
   return (
     <section className="band page"><div className="in narrow">
       <h1>Create an account</h1>
+      {from && <p><b>{from} invited you.</b></p>}
       <p>Enter cups, build your record and join the community. It&apos;s free.</p>
       <ActionForm action={signup.bind(null, next)} submit="Create account" className="card">
         <Field label="Username" hint="Everyone sees this, so don't use your full name."><input name="username" required minLength={3} maxLength={30} autoComplete="username" autoCapitalize="none" /></Field>

@@ -16,6 +16,7 @@ import { buildTable, drawProblem, groupOf, hasTable, matchCount, type Format } f
 import { cupMatches, leaveTable, lockCup, openKnockout, recordResult, rejoinTable, tellPlayers, type By } from "@/lib/results";
 import { readShot } from "@/lib/shot";
 import { clearSample, fillSample } from "@/lib/sample";
+import { closeReserves, fillPlaces } from "@/lib/places";
 import { fillRules, RULE_KEYS } from "@/lib/rules";
 import { fullLink, videoProblem } from "@/lib/video-check";
 
@@ -90,6 +91,7 @@ export async function updateCup(id: number, _: FormState, data: FormData): Promi
     const moved = form.data.startsAt?.getTime() !== cup.startsAt?.getTime();
     if (moved && past(form.data.startsAt) && (cup.status === "draft" || cup.status === "open" || cup.status === "closed")) return fail(PAST);
     await tx.update(cups).set({ ...form.data, ...(!drawn && { format: format.data }), ...(drawn && { roundDays: cup.roundDays }), ...(moved && { warnedAt: null }) }).where(eq(cups.id, id));
+    await fillPlaces(tx, { ...cup, capacity: form.data.capacity });
     return done("Details saved.");
   });
   refresh();
@@ -108,6 +110,36 @@ export async function setSignups(id: number, open: boolean): Promise<FormState> 
   });
   refresh();
   return changed ? done(open ? "Sign-ups are open." : "Sign-ups are closed.") : fail("This cup has already moved on. Reload the page.");
+}
+
+// Takes a finished cup off the site. Its matches, title and rankings stay; phone numbers don't.
+export async function hideCup(id: number, hide: boolean): Promise<FormState> {
+  await requireOrganiser();
+  const ok = await (await getDb()).transaction(async (tx) => {
+    const cup = await lockCup(tx, id);
+    if (cup?.status !== "finished") return false;
+    await tx.update(cups).set({ hiddenAt: hide ? new Date() : null }).where(eq(cups.id, id));
+    if (hide) await tx.update(entries).set({ phone: "" }).where(eq(entries.cupId, id));
+    return true;
+  });
+  refresh();
+  if (!ok) return fail("Only a finished cup can be removed this way.");
+  if (hide) redirect("/organiser");
+  return done("It's back on the site.");
+}
+
+export async function setPrizeGiven(id: number, given: boolean): Promise<FormState> {
+  await requireCupStaff();
+  const ok = await (await getDb()).transaction(async (tx) => {
+    const cup = await lockCup(tx, id);
+    if (cup?.status !== "finished" || !cup.prize || !cup.championId || (cup.prizeGivenAt !== null) === given) return false;
+    await tx.update(cups).set({ prizeGivenAt: given ? new Date() : null }).where(eq(cups.id, id));
+    const [winner] = await tx.select({ userId: entries.userId }).from(entries).where(eq(entries.id, cup.championId));
+    if (given) await notify(tx, [winner?.userId], `Your prize for winning ${cup.name} (${cup.prize}) is marked as given. If you haven't got it, tell the organiser.`, `/cups/${cup.slug}`);
+    return true;
+  });
+  refresh();
+  return ok ? done(given ? "Marked as given. The winner has been told." : "Marked as not given yet.") : fail("Reload the page and try again.");
 }
 
 export async function deleteCup(id: number): Promise<FormState> {
@@ -150,6 +182,7 @@ export async function setEntry(cupId: number, entryId: number, status: "approved
     }
     const [entry] = await tx.update(entries).set({ status }).where(and(eq(entries.id, entryId), eq(entries.cupId, cupId))).returning({ userId: entries.userId });
     await notify(tx, [entry?.userId], status === "approved" ? `You're in. Your place in ${cup.name} is confirmed.` : `Your entry for ${cup.name} wasn't accepted.`, `/cups/${cup.slug}`);
+    if (status === "declined") await fillPlaces(tx, cup);
     return done(status === "approved" ? "Player confirmed." : "Entry declined.");
   });
   refresh();
@@ -179,6 +212,7 @@ export async function makeDraw(cupId: number): Promise<FormState> {
       ...m, cupId, playAt: m.round === 0 && !cup.roundDays ? cup.startsAt : null, dueAt: m.homeId !== null && m.awayId !== null && m.state !== "done" ? due : null,
     })));
     await tx.update(cups).set({ status: "live", championId: null }).where(eq(cups.id, cupId));
+    await closeReserves(tx, cup);
     await notify(tx, players.map((p) => p.userId), `The draw for ${cup.name} is out. See who you play first${due ? `, and play by the end of ${formatDay(lastDay(due))}` : ""}.`, `/cups/${cup.slug}`);
     return done(hasTable(cup.format) ? "The draw is made and the table is live." : "The draw is made and the bracket is live.");
   });

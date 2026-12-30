@@ -28,6 +28,7 @@ export const users = pgTable("users", {
   socialAlerts: boolean("social_alerts").notNull().default(true), // phone alerts for replies and comments
   flagAlerts: boolean("flag_alerts").notNull().default(false), // told when the flag changes hands
   cupAlerts: boolean("cup_alerts").notNull().default(false), // told when sign-ups open for a new cup
+  invitedBy: integer("invited_by").references((): AnyPgColumn => users.id, { onDelete: "set null" }), // whose link they joined with
   freeUntil: when("free_until"), // on the "free to play now" list until then
   buzzedAt: when("buzzed_at"), // when their phone last got an alert for the community chat
   cupBuzzedAt: when("cup_buzzed_at"), // and for a cup or match chat
@@ -74,6 +75,8 @@ export const cups = pgTable("cups", {
   warnedAt: when("warned_at"), // when organisers were told it starts soon and isn't drawn
   streamUrl: text("stream_url").notNull().default(""),
   sample: boolean("sample").notNull().default(false),
+  hiddenAt: when("hidden_at"), // when the organiser removed it. Its results and title still count
+  prizeGivenAt: when("prize_given_at"),
   createdAt: createdAt(),
 }, (t) => [check("cups_capacity", sql`${t.capacity} between 2 and 64`)]);
 
@@ -89,6 +92,16 @@ export const entries = pgTable("entries", {
   outAt: when("out_at"), // when they were taken out of a league or group
   createdAt: createdAt(),
 }, (t) => [uniqueIndex("entries_cup_name").on(t.cupId, t.nameKey), uniqueIndex("entries_cup_user").on(t.cupId, t.userId)]);
+
+// People waiting for a place in a full cup.
+export const reserves = pgTable("reserves", {
+  id: serial("id").primaryKey(),
+  cupId: integer("cup_id").notNull().references(() => cups.id, { onDelete: "cascade" }),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  phone: text("phone").notNull().default(""), // private, like the one on an entry
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("reserves_cup_user").on(t.cupId, t.userId)]);
 
 export const matches = pgTable("matches", {
   id: serial("id").primaryKey(),

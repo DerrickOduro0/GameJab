@@ -1,7 +1,7 @@
 import { count, desc, eq } from "drizzle-orm";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { setSample } from "@/app/actions/organiser";
+import { hideCup, setSample } from "@/app/actions/organiser";
 import CupCard from "@/components/CupCard";
 import Organiser from "@/components/Organiser";
 import { ActionButton } from "@/components/ui";
@@ -31,7 +31,7 @@ export default async function Page() {
   const mb = (n: number) => `${Math.round(n / 1_000_000)} MB`;
   const confirmed = new Map(approved.map((w) => [w.cupId, w.n]));
   const hasSample = list.some((c) => c.sample);
-  const active = list.filter((c) => c.status !== "finished"), over = list.filter((c) => c.status === "finished");
+  const active = list.filter((c) => c.status !== "finished"), over = list.filter((c) => c.status === "finished" && !c.hiddenAt), gone = list.filter((c) => c.hiddenAt);
   const note = (c: Cup) => jobs.find((j) => j.cupId === c.id)?.title ?? (c.status === "draft" ? "Only your team can see it" : c.status === "live" ? "Running fine" : undefined);
   const cards = (some: Cup[]) => <ul className="cups">{some.map((c) => <CupCard key={c.id} cup={c} players={confirmed.get(c.id) ?? 0} href={`/organiser/cups/${c.id}`} note={note(c)} />)}</ul>;
   return (
@@ -39,7 +39,8 @@ export default async function Page() {
       <section><h2>Needs you</h2>{jobs.length ? <ul className="jobs">{jobs.map((j) => <li key={j.href + j.title}><Link href={j.href}><span><b>{j.title}</b><small>{j.text}</small></span><i>{j.label}</i></Link></li>)}</ul> : <p className="calm">Nothing right now. You&apos;re all caught up.</p>}</section>
       <section><h2>Your cups</h2>
         {active.length ? cards(active) : <p className="calm">{list.length ? "No cup is running. Start the next one." : "No cups yet. Create your first one, open sign-ups, and share the link."}</p>}
-        {over.length > 0 && <details className="card fold"><summary>Finished cups ({over.length})</summary>{cards(over)}</details>}</section>
+        {over.length > 0 && <details className="card fold"><summary>Finished cups ({over.length})</summary>{cards(over)}</details>}
+        {gone.length > 0 && me.role === "organiser" && <details className="card fold"><summary>Removed cups ({gone.length})</summary><p>Off the site, but their results and titles still count.</p><ul className="people">{gone.map((c) => <li key={c.id}><b>{c.name}</b><ActionButton className="btn small line" action={hideCup.bind(null, c.id, false)}>Bring back</ActionButton></li>)}</ul></details>}</section>
       <section><h2>Everything else</h2><ul className="tools-list">{TOOLS.filter(([, , href]) => href !== "/organiser/settings" || me.role === "organiser").map(([title, text, href, d]) => <li key={title}><Link href={href}><svg viewBox="0 0 24 24" aria-hidden><path d={d} fillRule="evenodd" /></svg><span><b>{title}</b><small>{text}</small></span></Link></li>)}</ul></section>
       <section><h2>Pictures</h2><div className={`disk${disk.part >= 0.7 ? " near" : ""}`}><div className="places"><span className="fill"><i style={{ width: `${Math.min(100, Math.max(1, disk.part * 100))}%` }} /></span></div>
         <p>{mb(disk.used)} of {disk.room >= 1e9 ? "1 GB" : mb(disk.room)} used. {disk.part >= 0.9 ? "New pictures are paused. Delete some old posts with pictures to make room." : disk.part >= 0.7 ? "It's filling up. New pictures stop at 90%." : `Chat pictures clear themselves after ${rules.chatDays} days.`}</p>

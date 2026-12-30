@@ -1,6 +1,9 @@
 import { and, eq, count, ne } from "drizzle-orm";
 import Link from "next/link";
-import { register, withdraw } from "@/app/actions/public";
+import { leaveReserves, register, withdraw } from "@/app/actions/public";
+import { AlertNudge } from "@/components/Alerts";
+import { myReserve } from "@/lib/places";
+import { pushKeys } from "@/lib/push";
 import { getMe } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { entries, users } from "@/lib/db/schema";
@@ -17,22 +20,25 @@ export default async function Register({ view }: { view: CupView }) {
   ]) : [[], []];
   // Entries still waiting to be confirmed hold a place too, just as they do when the form is sent.
   const [{ taken }] = await db.select({ taken: count() }).from(entries).where(and(eq(entries.cupId, cup.id), ne(entries.status, "declined")));
+  const spot = me && !entry ? await myReserve(cup.id, me.id) : null, key = me ? (await pushKeys()).publicKey : "";
   const full = taken >= cup.capacity;
   const left = Math.max(0, cup.capacity - players.length);
   return (
     <div className="card register">
-      <h3>{entry?.status === "approved" ? "You're in" : entry?.status === "pending" ? "Entry sent" : `Enter ${cup.name}`}</h3>
+      <h3>{entry?.status === "approved" ? "You're in" : entry?.status === "pending" ? "Entry sent" : full ? "The cup is full" : `Enter ${cup.name}`}</h3>
       <div className="meter" role="img" aria-label={`${players.length} of ${cup.capacity} places confirmed`}>
         {Array.from({ length: cup.capacity }, (_, i) => <i key={i} className={i < players.length ? "on" : undefined} />)}
       </div>
       <p>{left} of {cup.capacity} places left to confirm</p>
-      {full && !entry ? <p><b>Every place has been taken.</b> If someone drops out, a place opens here.</p> : !me ? <div className="acts"><Link className="btn" href={`/signup?next=/cups/${cup.slug}`}>Create an account to enter</Link><Link className="btn line" href={`/login?next=/cups/${cup.slug}`}>Sign in</Link></div>
+      {full && !entry && <p><b>Every place has been taken.</b> {spot ? <>You&apos;re number {spot} on the reserve list. If a place opens for you, we&apos;ll tell you.</> : "Join the reserve list, and the next place that opens is yours."}</p>}
+      {spot ? <><AlertNudge username={me!.username} publicKey={key} why="so you know when a place opens" /><ActionButton action={leaveReserves.bind(null, cup.id)} className="btn small line" confirm="Tap to leave the list">Leave the list</ActionButton></> : !me ? <div className="acts"><Link className="btn" href={`/signup?next=/cups/${cup.slug}`}>Create an account to enter</Link><Link className="btn line" href={`/login?next=/cups/${cup.slug}`}>Sign in</Link></div>
         : entry ? <>
           <p><b>{entry.status === "approved" ? "Your place is confirmed. We'll tell you when the draw is made." : entry.status === "pending" ? "Your entry is in. The organiser will confirm it soon." : "Your entry wasn't accepted this time."}</b></p>
+          {entry.status !== "declined" && <AlertNudge username={me.username} publicKey={key} why="so you don't miss the draw or a match" />}
           {entry.status !== "declined" && <div className="acts"><Link className="btn small" href={`/cups/${cup.slug}?view=chat`}>Say hello in the chat</Link><Link className="btn small line" href={`/cups/${cup.slug}?view=players`}>See who&apos;s in</Link></div>}
           {entry.status !== "declined" && <ActionButton action={withdraw.bind(null, cup.id)} className="btn small line" confirm="Tap to leave the cup">Leave this cup</ActionButton>}
         </> : (
-          <ActionForm key={saved?.gameName} action={register.bind(null, cup.id)} submit="Enter this cup">
+          <ActionForm key={saved?.gameName} action={register.bind(null, cup.id)} submit={full ? "Join the reserve list" : "Enter this cup"}>
             <Field label="In-game username" hint="The name other players see in eFootball. Never share your User ID or KONAMI ID."><input name="gameName" required minLength={2} maxLength={24} autoComplete="off" defaultValue={saved?.gameName} /></Field>
             <Field label="WhatsApp number" hint="Optional. Only the organiser sees it."><input name="phone" type="tel" maxLength={24} autoComplete="tel" placeholder="+233 24 123 4567" defaultValue={saved?.phone} /></Field>
           </ActionForm>

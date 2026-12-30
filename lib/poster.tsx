@@ -150,3 +150,21 @@ export function fixturesPoster(view: CupView, name: string, list: MatchView[], c
       );
     })}</div>, host);
 }
+
+// One result, tall enough for a phone status.
+export function resultPoster(view: CupView, m: MatchView, host: string) {
+  const plain = view.cup.format.kind === "flag" || view.cup.format.kind === "friendly", final = view.champion !== null && m.stage === "ko" && m.round === view.rounds - 1 && m.winnerId === view.cup.championId;
+  const winner = m.winnerId === m.homeId ? m.home : m.winnerId === m.awayId ? m.away : null;
+  const side = (s: "home" | "away") => {
+    const p = m[s]!, won = winner?.id === p.id;
+    return <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: 380, opacity: winner && !won ? 0.55 : 1 }}><Badge p={p} size={230} /><div style={{ display: "flex", marginTop: 26, fontSize: p.name.length > 13 ? 42 : 56, fontWeight: 700, color: won ? "#ffd60a" : "#fff" }}>{cut(p.name, 18)}</div></div>;
+  };
+  const line = m.homePens !== null ? `${m.homePens}–${m.awayPens} on penalties` : m.stage === "flag" ? (winner ? `${winner.name} ${winner.id === m.homeId ? "keeps" : "takes"} the flag` : `${m.home!.name} keeps the flag`) : "Full time";
+  return poster(view, final ? "Champion" : winner ? "Winner" : "Draw", winner ? cut(winner.name, 30) : "", 1350,
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: W, height: 960 }}>
+      {final && <img src={trophy(true)} width={210} height={210} alt="" />}
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: W, marginTop: final ? 30 : 130 }}>{side("home")}<div style={{ display: "flex", justifyContent: "center", width: 260, fontSize: m.homeScore! + m.awayScore! > 18 ? 110 : 150, fontWeight: 700, lineHeight: 1 }}>{`${m.homeScore}–${m.awayScore}`}</div>{side("away")}</div>
+      <div style={{ display: "flex", marginTop: 60, fontSize: 40, color: "#e3dcf3" }}>{line}</div>
+      {!plain && <div style={{ display: "flex", marginTop: 26, padding: "10px 34px", borderRadius: 30, background: GOLD, color: INK, fontSize: 34, fontWeight: 700 }}>{m.label}</div>}
+    </div>, host);
+}

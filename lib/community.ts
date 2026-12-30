@@ -87,7 +87,7 @@ export const getProfile = cache(async (username: string) => {
     .from(users).where(eq(users.username, username.toLowerCase()));
   if (!user) return null;
   const [played, games] = await Promise.all([
-    db.select({ entryId: entries.id, cupId: cups.id, name: cups.name, slug: cups.slug, status: cups.status, startsAt: cups.startsAt, championId: cups.championId }).from(entries).innerJoin(cups, eq(cups.id, entries.cupId))
+    db.select({ entryId: entries.id, cupId: cups.id, name: cups.name, slug: cups.slug, hiddenAt: cups.hiddenAt, status: cups.status, startsAt: cups.startsAt, championId: cups.championId }).from(entries).innerJoin(cups, eq(cups.id, entries.cupId))
       .where(and(eq(entries.userId, user.id), eq(entries.status, "approved"), sql`${cups.status} <> 'draft'`, sql`${cups.format}->>'kind' not in ('flag', 'friendly')`)).orderBy(desc(cups.createdAt)),
     db.select({ id: matches.id, cupId: matches.cupId, round: matches.round, winner: matches.winnerId, home: matches.homeId, away: matches.awayId, hs: matches.homeScore, as: matches.awayScore }).from(matches)
       .innerJoin(entries, or(eq(entries.id, matches.homeId), eq(entries.id, matches.awayId))).where(and(eq(entries.userId, user.id), eq(matches.state, "done"), notInArray(matches.stage, ["flag", "friendly"]))),

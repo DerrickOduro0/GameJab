@@ -9,6 +9,7 @@ const ICON = {
   cups: "M4 4h6v5H7v6h3v5H4v-5h1V9H4zM14 9h6v6h-6v-2h-3v-2h3z",
   flag: "M5 3h2v1h12l-3 5 3 5H7v7H5z",
   duel: "M7 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM17 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM2 20v-4a4 4 0 0 1 4-4h2a4 4 0 0 1 3 1.400V20zM13 20v-6.600A4 4 0 0 1 16 12h2a4 4 0 0 1 4 4v4z",
+  invite: "M9 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM2 21c0-5 3-7.500 7-7.500s7 2.500 7 7.500zM18 6h2v3h3v2h-3v3h-2v-3h-3V9h3z",
   post: "M3 4h18v12h-9l-5 5v-5H3z",
   bell: "M12 3a6 6 0 0 0-6 6v5l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM9 19a3 3 0 0 0 6 0z",
   gear: "M10 2h4l.6 3 1.900 1.100 2.900-1 2 3.500-2.300 2v2.800l2.300 2-2 3.500-2.900-1L14.600 19l-.6 3h-4l-.6-3-1.900-1.100-2.900 1-2-3.500 2.300-2v-2.800l-2.300-2 2-3.500 2.900 1L9.400 5zM12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7z",
@@ -37,6 +38,7 @@ export default function Menu({ me, unread, jobs, social }: { me: Me | null; unre
       {me && <section><h2>Your account</h2><ul>
         <Item to="/notifications" icon="bell" n={unread}>Notifications</Item>
         <Item to={`/players/${me.username}/posts`} icon="post">Your posts</Item>
+        <Item to="/invite" icon="invite">Invite friends</Item>
         <Item to="/settings" icon="gear">Settings</Item>
       </ul></section>}
       <section><h2>More</h2><ul>

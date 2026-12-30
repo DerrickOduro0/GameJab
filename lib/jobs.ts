@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { cache } from "react";
 import { runsCups, type Me } from "./auth";
 import { openReports } from "./community";
@@ -16,7 +16,7 @@ const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : m
 export const deskJobs = cache(async (me: Me): Promise<Job[]> => {
   const db = await getDb(), jobs: Job[] = [];
   if (runsCups(me)) {
-    const list = await db.select().from(cups).where(and(inArray(cups.status, ["open", "closed", "live"]), sql`${cups.format}->>'kind' <> 'friendly'`));
+    const list = await db.select().from(cups).where(and(inArray(cups.status, ["open", "closed", "live"]), sql`${cups.format}->>'kind' <> 'friendly'`, isNull(cups.hiddenAt)));
     const ids = list.map((c) => c.id);
     const [games, said, people] = ids.length ? await Promise.all([
       db.select({ id: matches.id, cupId: matches.cupId, stage: matches.stage, state: matches.state, chasedAt: matches.chasedAt, homeId: matches.homeId, awayId: matches.awayId }).from(matches).where(inArray(matches.cupId, ids)),
@@ -41,6 +41,8 @@ export const deskJobs = cache(async (me: Me): Promise<Job[]> => {
       if (isOverdue(cup) && !cup.sample) jobs.push({ ...about, n: 1, title: "Start time has passed", href, label: "Sort it out" });
     }
   }
+  if (runsCups(me)) for (const c of await db.select({ id: cups.id, name: cups.name, prize: cups.prize, winner: entries.name }).from(cups).innerJoin(entries, eq(entries.id, cups.championId)).where(and(eq(cups.status, "finished"), ne(cups.prize, ""), isNull(cups.prizeGivenAt), isNull(cups.hiddenAt), isNotNull(cups.championId), eq(cups.sample, false))))
+    jobs.push({ cupId: c.id, n: 1, title: `Give ${c.winner} the prize`, text: `${c.prize}, for winning ${c.name}`, href: `/organiser/cups/${c.id}`, label: "Open" });
   const reports = await openReports();
   if (reports) jobs.push({ n: reports, title: many(reports, "report to look at", "reports to look at"), text: "Flagged by players", href: "/organiser/reports", label: "Look" });
   return jobs;

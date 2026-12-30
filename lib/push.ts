@@ -5,6 +5,7 @@ import { getDb } from "./db";
 import { chats, cups, devices, entries, matches, notifications, resultLog, scoreReports, serverKeys, users } from "./db/schema";
 import { runMatchDays } from "./settle";
 import { notify } from "./notify";
+import { tendPlaces } from "./places";
 import { rulesFrom } from "./queries";
 import { tellPlayers } from "./results";
 import { tidyPictures } from "./picture-store";
@@ -66,6 +67,7 @@ export async function sendAlerts(ids: number[]) {
 export async function sendReminders() {
   const db = await getDb();
   await runMatchDays();
+  await tendPlaces();
   await db.transaction(async (tx) => {
     const due = await tx.update(matches).set({ remindedAt: new Date() }).where(and(
       eq(matches.state, "scheduled"), isNull(matches.remindedAt), isNotNull(matches.homeId), isNotNull(matches.awayId),

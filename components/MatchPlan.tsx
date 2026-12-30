@@ -1,12 +1,13 @@
-import { count, eq, inArray } from "drizzle-orm";
-import Link from "next/link";
+import { eq, inArray } from "drizzle-orm";
 import { acceptTime, clearReminder, offerTime, sayReady, setReminder } from "@/app/actions/plans";
 import { getMe } from "@/lib/auth";
 import { byWhen, opensAt, readyBy } from "@/lib/days";
 import { getDb } from "@/lib/db";
-import { devices, entries, plans, scoreReports } from "@/lib/db/schema";
+import { entries, plans, scoreReports } from "@/lib/db/schema";
 import { formatDay, formatWhen, toLocalInput } from "@/lib/format";
 import type { MatchView } from "@/lib/queries";
+import { pushKeys } from "@/lib/push";
+import { AlertNudge } from "./Alerts";
 import { Countdown } from "./Live";
 import { name } from "./Match";
 import { ActionButton, ActionForm, Field } from "./ui";
@@ -19,8 +20,8 @@ export default async function MatchPlan({ m, days }: { m: MatchView; days: numbe
   const people = await db.select({ id: entries.id, userId: entries.userId }).from(entries).where(inArray(entries.id, [m.homeId, m.awayId]));
   const own = people.find((p) => p.userId === me.id);
   if (!own) return null;
-  const [rows, [{ n: phones }], said] = await Promise.all([
-    db.select().from(plans).where(eq(plans.matchId, m.id)), db.select({ n: count() }).from(devices).where(eq(devices.userId, me.id)),
+  const [rows, said] = await Promise.all([
+    db.select().from(plans).where(eq(plans.matchId, m.id)),
     db.select({ id: scoreReports.id }).from(scoreReports).where(eq(scoreReports.matchId, m.id)),
   ]);
   const now = new Date(), friendly = m.stage === "friendly";
@@ -45,13 +46,13 @@ export default async function MatchPlan({ m, days }: { m: MatchView; days: numbe
         : opens ? <p className="hint">This match opens on {formatDay(opens)}. You can play it early if you both want to.</p>
         : canReady ? <><ActionButton action={sayReady.bind(null, m.id)} className="btn">I&apos;m ready to play</ActionButton><p className="hint">This tells {rival}.{!friendly && " If time runs out and only one of you said it, that player gets the win."}</p></>
         : m.dueAt && hasAccount && <p className="hint">It&apos;s too late to say you&apos;re ready. That closes {m.stage === "flag" ? "15 minutes" : "2 hours"} before the deadline.</p>}
+      <AlertNudge username={me.username} publicKey={(await pushKeys()).publicKey} why={`so you know when ${rival} is ready`} />
       <div className="opens">
       {m.dueAt && hasAccount && <details><summary>{mine?.offerAt && mine.offerAt > now ? `You suggested ${formatWhen(mine.offerAt)}` : "Suggest a time"}</summary>
         <ActionForm action={offerTime.bind(null, m.id)} submit={`Send to ${rival}`} tone="btn small"><Field label="Day and time"><input {...limits} defaultValue={toLocalInput(mine?.offerAt ?? null)} /></Field></ActionForm></details>}
       <details><summary>{mine?.remindAt ? `Reminder set for ${formatWhen(mine.remindAt)}` : "Remind me"}</summary>
         <ActionForm action={setReminder.bind(null, m.id)} submit={mine?.remindAt ? "Change it" : "Set reminder"} tone="btn small"><Field label="When should we remind you?"><input {...limits} defaultValue={toLocalInput(mine?.remindAt ?? null)} /></Field></ActionForm>
-        {mine?.remindAt && <ActionButton action={clearReminder.bind(null, m.id)} className="btn small line">Remove it</ActionButton>}
-        {!phones && <p className="hint">Phone alerts are off, so it will only show under Notifications. <Link href="/settings">Turn them on in Settings</Link>.</p>}</details>
+        {mine?.remindAt && <ActionButton action={clearReminder.bind(null, m.id)} className="btn small line">Remove it</ActionButton>}</details>
       </div>
     </div>
   );

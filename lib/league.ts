@@ -157,3 +157,6 @@ export function explain(f: Format, players: number): string {
   const skip = straight(f.through), last = f.through;
   return `One table of ${players}, with ${s(f.games, "match", "matches")} each. ${skip ? `The top ${skip} go straight through, and ${skip + 1} to ${last} play off to join them.` : `The top ${last} go through to the knockout.`}`;
 }
+
+// How to name where a match was played.
+export const matchName = (stage: string, cup: string) => (stage === "flag" ? "Flag match" : stage === "friendly" ? "Friendly" : cup);

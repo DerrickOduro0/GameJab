@@ -141,6 +141,13 @@
       "when": 1798587207795,
       "tag": "0019_rules_free_calm",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798629427465,
+      "tag": "0020_places_prizes_invites",
+      "breakpoints": true
     }
   ]
 }

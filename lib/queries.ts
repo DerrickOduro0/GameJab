@@ -62,14 +62,14 @@ export async function viewCup(cup: Cup, only?: number): Promise<CupView> {
 }
 
 export const getCup = cache(async (slug: string) => {
-  const [cup] = await (await getDb()).select().from(cups).where(and(eq(cups.slug, slug), ne(cups.status, "draft")));
+  const [cup] = await (await getDb()).select().from(cups).where(and(eq(cups.slug, slug), ne(cups.status, "draft"), isNull(cups.hiddenAt)));
   return cup ? viewCup(cup) : null;
 });
 
 export const listCups = cache(async () => {
   const db = await getDb();
   const [rows, counts, finals] = await Promise.all([
-    db.select().from(cups).where(and(ne(cups.status, "draft"), realCup)).orderBy(desc(cups.createdAt)),
+    db.select().from(cups).where(and(ne(cups.status, "draft"), isNull(cups.hiddenAt), realCup)).orderBy(desc(cups.createdAt)),
     db.select({ cupId: entries.cupId, n: count() }).from(entries).where(eq(entries.status, "approved")).groupBy(entries.cupId),
     db.select({ cupId: cups.id, name: entries.name }).from(cups).innerJoin(entries, eq(entries.id, cups.championId)).where(eq(cups.status, "finished")),
   ]);
