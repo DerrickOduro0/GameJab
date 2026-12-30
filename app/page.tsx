@@ -3,12 +3,10 @@ import { and, eq, ne } from "drizzle-orm";
 import ChatPeek from "@/components/ChatPeek";
 import CupCard from "@/components/CupCard";
 import NextCup from "@/components/NextCup";
-import FreeNow from "@/components/FreeNow";
+import { Avatar } from "@/components/Avatar";
 import { FlagArt } from "@/components/Flag";
-import Highlights from "@/components/Highlights";
 import { Countdown, LiveRefresh } from "@/components/Live";
 import { MatchRow } from "@/components/Match";
-import OnAir from "@/components/OnAir";
 import PostCard from "@/components/PostCard";
 import Stadium from "@/components/Stadium";
 import { TopPlayers } from "@/components/Table";
@@ -17,13 +15,14 @@ import { FlagBoard, Scoreboard, spotlight } from "@/components/Watch";
 import { getMe } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { entries } from "@/lib/db/schema";
-import { formatWhen } from "@/lib/format";
+import { formatTime, formatWhen } from "@/lib/format";
+import { freeNow } from "@/lib/friendly";
 import { isOverdue } from "@/lib/status";
 import { listPosts } from "@/lib/community";
 import { defended, getBout, getHolder, heldFor } from "@/lib/flag";
 import { explain } from "@/lib/league";
 import { nextSteps } from "@/lib/next";
-import { getFeaturedCup, getLeaderboard, getScores, listCups, listVideos } from "@/lib/queries";
+import { getFeaturedCup, getLeaderboard, getScores, listCups } from "@/lib/queries";
 import { listLive } from "@/lib/streams";
 
 const HOW = [
@@ -36,11 +35,12 @@ const HOW = [
 const Head = ({ title, href, all }: { title: string; href: string; all: string }) => <div className="ends"><h2>{title}</h2><Link href={href}>{all}</Link></div>;
 const ORDER = { live: 0, open: 1, closed: 2, finished: 3, draft: 4 };
 
-// Each thing appears once: the flag (or the main cup) at the top, then competitions, matches, talk and videos.
+// Each thing appears once: the flag (or the main cup) at the top, then short lines for what is on right now, competitions, matches and talk. Videos are only on Watch.
 export default async function Home() {
-  const [me, holder, bout, view, scores, cups, videos, board, talk, live] = await Promise.all([
-    getMe(), getHolder(), getBout(), getFeaturedCup(), getScores(), listCups(), listVideos(3), getLeaderboard(), listPosts({ limit: 3 }), listLive(),
+  const [me, holder, bout, view, scores, cups, board, talk, live] = await Promise.all([
+    getMe(), getHolder(), getBout(), getFeaturedCup(), getScores(), listCups(), getLeaderboard(), listPosts({ limit: 2 }), listLive(),
   ]);
+  const free = await freeNow(me);
   const steps = (me ? await nextSteps(me) : []).filter((s) => s.urgent || s.href !== `/matches/${bout?.match.id}`); // the panel already has the flag match
   const mine = holder !== null && me?.username === holder.username;
   const playing = me && bout && [bout.holder, bout.challenger].some((p) => p.username === me.username);
@@ -65,7 +65,6 @@ export default async function Home() {
     <>
       <LiveRefresh seconds={view?.cup.status === "live" || bout ? 15 : 60} />
       <Todo steps={steps} />
-      {live[0] && <section className="band"><div className="in"><OnAir live={live[0]} />{live.length > 1 && <p><Link href="/watch">{live.length - 1} more live now</Link></p>}</div></section>}
       <section className="hero">
         <Stadium />
         <div className="in">
@@ -91,10 +90,14 @@ export default async function Home() {
             : holder ? <FlagBoard holder={holder} bout={bout} mine={!!playing} /> : view && <Scoreboard view={view} />}
         </div>
       </section>
-      {!me && <section className="band"><div className="in"><h2>How it works</h2><ol className="steps">{HOW.map(([t, d, icon]) => <li key={t}><svg viewBox="0 0 24 24" aria-hidden><path d={icon} fillRule="evenodd" /></svg><div><h3>{t}</h3><p>{d}</p></div></li>)}</ol></div></section>}
 
-      <section className="band"><div className="in"><FreeNow /></div></section>
-      {joining && holder && <section className="band"><div className="in"><Link className="card flagstrip" href="/flag"><FlagArt size={44} /><span><b>{mine ? "You hold the flag" : `${holder.name} holds the flag`}</b><small>Held for {heldFor(holder.since)}, with {defended(holder.defences)}</small></span><i>{mine ? "See the line" : "Challenge"}</i></Link></div></section>}
+      <section className="band"><div className="in strips">
+        {live[0] && <Link className="card strip" href="/watch"><em className="onnow" /><span><b>{live.length > 1 ? `${live.length} live now` : "Live now"}</b><small>{live.length > 1 ? live.map((l) => l.username ?? l.title).slice(0, 3).join(", ") : `${live[0].title}, by ${live[0].by}`}</small></span><i>Watch</i></Link>}
+        <Link className="card strip" href="/friendlies">{free.list.length ? <Avatar name={free.list[0].username} look={free.list[0].look} size={34} /> : <svg viewBox="0 0 24 24" aria-hidden><path d="M7 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM17 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM2 20v-4a4 4 0 0 1 4-4h2a4 4 0 0 1 3 1.400V20zM13 20v-6.600A4 4 0 0 1 16 12h2a4 4 0 0 1 4 4v4z" /></svg>}
+          <span><b>{free.list.length > 1 ? `${free.list.length} players are free to play` : free.list.length ? `${free.list[0].username} is free to play` : "Want a game now?"}</b><small>{free.until ? `You're on the list until ${formatTime(free.until)}` : free.list.length ? "Challenge them to a friendly" : "Tell everyone you're free"}</small></span><i>{free.list.length ? "Challenge" : "Friendlies"}</i></Link>
+        {joining && holder && <Link className="card strip" href="/flag"><FlagArt size={34} /><span><b>{mine ? "You hold the flag" : `${holder.name} holds the flag`}</b><small>Held for {heldFor(holder.since)}, with {defended(holder.defences)}</small></span><i>{mine ? "See the line" : "Challenge"}</i></Link>}
+      </div></section>
+      {!me && <section className="band"><div className="in"><h2>How it works</h2><ol className="steps">{HOW.map(([t, d, icon]) => <li key={t}><svg viewBox="0 0 24 24" aria-hidden><path d={icon} fillRule="evenodd" /></svg><div><h3>{t}</h3><p>{d}</p></div></li>)}</ol></div></section>}
       {!busy && holder && <section className="band"><div className="in"><div className="card nextcup"><h3>No cup is open right now</h3><div className="acts"><NextCup className="btn small" /></div></div></div></section>}
       {!busy && talking}
       {shown.length > 0 && <section className="band"><div className="in"><Head title={main ? "More cups and leagues" : "Cups and leagues"} href="/cups" all="See all" />
@@ -107,7 +110,6 @@ export default async function Home() {
         {board.table.length > 0 && <aside><div><Head title="Top players" href="/leaderboard" all="Rankings" /><TopPlayers rows={board.table} /></div></aside>}
       </div></section>}
       {busy && talking}
-      {videos.length > 0 && <section className="band"><div className="in"><Head title="Highlights" href="/watch#highlights" all="All highlights" /><Highlights videos={videos} /></div></section>}
     </>
   );
 }
