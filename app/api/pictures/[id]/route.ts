@@ -18,5 +18,15 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const tiny = small && p.hasSmall;
   const body = p.stored ? await getFile(tiny ? `${p.name}-s` : p.name).catch(() => null) : tiny ? p.data : p.whole;
   if (!body) return none();
+  // iPhones only play sound that can be sent in parts.
+  if (p.type.startsWith("audio/")) {
+    const all = body instanceof Uint8Array ? new Uint8Array(body) : new Uint8Array(await new Response(body).arrayBuffer()), size = all.length;
+    const headers = { "Content-Type": p.type, "Accept-Ranges": "bytes", "Cache-Control": removed ? "no-store" : "private, max-age=2592000, immutable", "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff" };
+    const asked = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("range") ?? "");
+    if (!asked || (!asked[1] && !asked[2])) return new Response(all, { headers });
+    const from = asked[1] ? Number(asked[1]) : Math.max(0, size - Number(asked[2])), to = asked[1] && asked[2] ? Math.min(Number(asked[2]), size - 1) : size - 1;
+    if (from > to || from >= size) return new Response(null, { status: 416, headers: { ...headers, "Content-Range": `bytes */${size}` } });
+    return new Response(all.slice(from, to + 1), { status: 206, headers: { ...headers, "Content-Range": `bytes ${from}-${to}/${size}` } });
+  }
   return new Response(body instanceof Uint8Array ? new Uint8Array(body) : body, { headers: { "Content-Type": tiny ? p.smallType! : p.type, "Cache-Control": removed ? "no-store" : "private, max-age=2592000, immutable", "Content-Disposition": "inline", "X-Content-Type-Options": "nosniff" } });
 }

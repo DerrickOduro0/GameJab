@@ -7,7 +7,7 @@ import { blocks, comments, entries, matches, pictures, polls, pollVotes, reads, 
 import { formatWhen } from "@/lib/format";
 import { commentBody } from "@/lib/forms";
 import { notify, notifyChat } from "@/lib/notify";
-import { keepPictures } from "@/lib/picture-store";
+import { keepPictures, keepVoice } from "@/lib/picture-store";
 import { getSettings } from "@/lib/queries";
 import { aboutRoom, bump, clearAlerts, inRoom, inShort, markRead, roomOf } from "@/lib/room-data";
 import { EDIT_MINUTES, parseRoom, POLL_MAX } from "@/lib/rooms";
@@ -42,15 +42,15 @@ export async function say(where: string, what: { text?: string; sticker?: string
   const me = await requireUser(), at = parseRoom(where);
   if (!at) return no("This chat is gone.");
   if (me.mutedUntil && me.mutedUntil > new Date()) return no(`You can't write until ${formatWhen(me.mutedUntil)}.`);
-  const sticker = isSticker(what?.sticker) ? what.sticker : null;
-  const some = files instanceof FormData && files.has("full");
-  const body = sticker || (some && !what?.text?.trim()) ? "" : commentBody.safeParse(what?.text);
+    const some = files instanceof FormData && files.has("full"), spoken = !some && files instanceof FormData && files.has("voice");
+  const sticker = !spoken && isSticker(what?.sticker) ? what.sticker : null;
+  const body = sticker || spoken || (some && !what?.text?.trim()) ? "" : commentBody.safeParse(what?.text);
   if (typeof body !== "string" && !body.success) return no(body.error.issues[0].message);
   const words = typeof body === "string" ? "" : body.data;
   const bad = words && textProblem(words, me, (await getSettings()).blockedWords);
   if (bad) return no(bad);
   let options: string[] | null = null;
-  if (what?.poll !== undefined) {
+  if (what?.poll !== undefined && !spoken) {
     if (!Array.isArray(what.poll) || what.poll.some((x) => typeof x !== "string")) return no("Give at least 2 answers to choose from.");
     options = [...new Set(what.poll.map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean))];
     if (!words || words.length > 200) return no("Write a question of up to 200 characters.");
@@ -69,17 +69,23 @@ export async function say(where: string, what: { text?: string; sticker?: string
     picture = kept.ids[0];
     if (!picture && !words) return no("That picture didn't work. Try another.");
   }
+  if (spoken) {
+    if (!(await canShow(me, at.kind, at.id))) return no(at.kind === "match" ? "Only the two players can send voice notes here." : "Only this cup's players can send voice notes here.");
+    const kept = await keepVoice(me, files);
+    if ("problem" in kept) return no(kept.problem);
+    picture = kept.id;
+  }
   const quote = Number.isInteger(what?.quote) && what.quote! > 0 && what.quote! < 2_147_483_648 ? what.quote! : null;
   return (await getDb()).transaction(async (tx): Promise<Said> => {
     const about = await aboutRoom(tx, at.kind, at.id);
     if (!about) return no("This chat is gone.");
     // A message that was just removed can still be answered; the answer simply has no quote.
     const [parent] = quote ? await tx.select({ id: comments.id, authorId: comments.authorId }).from(comments).where(and(eq(comments.id, quote), inRoom(at.kind, at.id), isNull(comments.removedAt))) : [];
-    const [row] = await tx.insert(comments).values({ authorId: me.id, body: words, sticker, parentId: parent?.id ?? null, lobby: at.kind === "lobby", cupId: at.kind === "cup" ? at.id : null, matchId: at.kind === "match" ? at.id : null }).returning({ id: comments.id });
+    const [row] = await tx.insert(comments).values({ authorId: me.id, body: words, sticker, voice: spoken, parentId: parent?.id ?? null, lobby: at.kind === "lobby", cupId: at.kind === "cup" ? at.id : null, matchId: at.kind === "match" ? at.id : null }).returning({ id: comments.id });
     if (picture) await tx.update(pictures).set({ commentId: row.id }).where(eq(pictures.id, picture));
     if (options) await tx.insert(polls).values({ commentId: row.id, options });
     await bump(tx, at.room);
-    const href = `${about.href}#c${row.id}`, said = picture && !words ? `${me.username} sent a picture` : sticker ? `${me.username} sent a s${inShort({ body: "", sticker }).slice(1)}` : `${me.username}${options ? " asks" : ""}: “${inShort({ body: words, sticker })}”`;
+    const href = `${about.href}#c${row.id}`, said = spoken ? `${me.username} sent a voice note` : picture && !words ? `${me.username} sent a picture` : sticker ? `${me.username} sent a s${inShort({ body: "", sticker }).slice(1)}` : `${me.username}${options ? " asks" : ""}: “${inShort({ body: words, sticker })}”`;
     const names = [...new Set([...words.matchAll(/(?<![\w.-])@([a-z0-9_.-]{3,30})/gi)].map((m) => m[1].toLowerCase().replace(/[.-]+$/, "")))].slice(0, 5);
     const named = names.length ? (await tx.select({ id: users.id }).from(users).where(inArray(users.username, names))).map((u) => u.id) : [];
     // People who blocked the writer hear nothing, and neither does anyone looking at the chat right now.

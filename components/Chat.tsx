@@ -6,7 +6,7 @@ import { deleteComment, react, report } from "@/app/actions/community";
 import { setMute, setRemoved } from "@/app/actions/moderation";
 import { REASONS } from "@/lib/reasons";
 import type { Look } from "@/lib/look";
-import { EDIT_MINUTES, type Msg, type Person, type Room, type RoomData, type Poll } from "@/lib/rooms";
+import { EDIT_MINUTES, type Msg, type Person, type Room, type RoomData, type Poll, type Voice } from "@/lib/rooms";
 import { isSticker, REACTIONS, STICKERS, type Reacted, type Reaction, type StickerKey } from "@/lib/stickers";
 import { Avatar } from "./Avatar";
 import Sticker from "./Sticker";
@@ -14,12 +14,15 @@ import { picUrl, type Pic } from "@/lib/pictures";
 import { PictureProblem, shrink, type Shrunk } from "@/lib/shrink";
 import Zoom from "./Zoom";
 import PollForm from "./PollForm";
+import Mic from "./Mic";
+import VoiceNote from "./VoiceNote";
+import type { Recorded } from "@/lib/recorder";
 
 type Mine = { id: number; name: string; look: Look | null };
 const PULL = 52; // how far a message has to be pulled before letting go answers it
 const onlyEmoji = (t: string) => t.length < 24 && /^(?:\p{Extended_Pictographic}[\u{FE0F}\u{200D}\u{1F3FB}-\u{1F3FF}]*\s?){1,6}$/u.test(t);
-type Waiting = { key: number; text: string; shot: Shrunk | null; sticker: StickerKey | null; quote: Msg["quote"]; error?: string; sent?: number };
-const ICON = { poll: "M5 20V10M12 20V4M19 20v-7", pin: "M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6", pen: "M5 19l1-4L16 5l3 3L9 18z", photo: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9h.01", send: "M3 4l18 8-18 8 3-8zM6 12h8", face: "M12 3a9 9 0 1 0 9 9h-5a4 4 0 0 1-4-4zM14 3.300V8a2 2 0 0 0 2 2h4.700zM8.500 10.500v1M15.500 13.500c-1 2-5 2.500-7 .5", x: "M6 6l12 12M18 6L6 18", dots: "M5 12h.01M12 12h.01M19 12h.01", back: "M15 5l-7 7 7 7", reply: "M10 6L4 12l6 6M4 12h10a6 6 0 0 1 6 6v1", down: "M12 5v14M6 13l6 6 6-6" };
+type Waiting = { key: number; text: string; shot: Shrunk | null; sticker: StickerKey | null; voice?: Recorded | null; quote: Msg["quote"]; error?: string; sent?: number };
+const ICON = { plus: "M12 5v14M5 12h14", poll: "M5 20V10M12 20V4M19 20v-7", pin: "M9 4h6l-1 6 3 3v2H7v-2l3-3zM12 15v6", pen: "M5 19l1-4L16 5l3 3L9 18z", photo: "M4 5h16v14H4zM4 16l5-5 4 4 3-3 4 4M15.500 9h.01", send: "M3 4l18 8-18 8 3-8zM6 12h8", face: "M12 3a9 9 0 1 0 9 9h-5a4 4 0 0 1-4-4zM14 3.300V8a2 2 0 0 0 2 2h4.700zM8.500 10.500v1M15.500 13.500c-1 2-5 2.500-7 .5", x: "M6 6l12 12M18 6L6 18", dots: "M5 12h.01M12 12h.01M19 12h.01", back: "M15 5l-7 7 7 7", reply: "M10 6L4 12l6 6M4 12h10a6 6 0 0 1 6 6v1", down: "M12 5v14M6 13l6 6 6-6" };
 const Icon = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden><path d={d} /></svg>;
 const Names = ({ text }: { text: string }) => <>{text.split(/((?<![\w.-])@[a-z0-9_.-]{3,30})/i).map((t, i) => (i % 2 ? <b key={i} className="at">{t}</b> : t))}</>;
 const swap = (list: Reacted, pick: Reaction): Reacted => {
@@ -198,14 +201,15 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
   useEffect(() => { if (!started.current) { started.current = true; return; } try { if (text) sessionStorage.setItem(`draft:${room}`, text); else sessionStorage.removeItem(`draft:${room}`); } catch {} }, [text, room]);
   const image = (d: DataTransfer) => [...d.files].find((f) => f.type.startsWith("image/"));
 
-  async function send(what: { text: string; sticker: StickerKey | null; shot: Shrunk | null }, q: Msg["quote"], old?: number) {
+  async function send(what: { text: string; sticker: StickerKey | null; shot: Shrunk | null; voice?: Recorded | null }, q: Msg["quote"], old?: number) {
     const k = old ?? ++key.current;
     bottom.current = true; setBelow(0);
     setWaiting((w) => (old ? w.map((x) => (x.key === old ? { ...x, error: undefined } : x)) : [...w, { key: k, ...what, quote: q }]));
     let form: FormData | undefined;
     if (what.shot) { form = new FormData(); form.set("full", what.shot.full); if (what.shot.small) form.set("small", what.shot.small); }
+    if (what.voice) { form = new FormData(); form.set("voice", what.voice.file); form.set("seconds", String(what.voice.seconds)); form.set("wave", what.voice.wave); }
     const r = await say(room, { text: what.text, sticker: what.sticker ?? undefined, quote: q?.id }, form).catch(() => ({ ok: false as const, message: "No connection." }));
-    if (r?.ok) { if (what.shot) mineUrls.current.set(r.id, what.shot.url); setWaiting((w) => w.map((x) => (x.key === k ? { ...x, sent: r.id } : x))); await load(); } else setWaiting((w) => w.map((x) => (x.key === k ? { ...x, error: r?.message ?? "It didn't send." } : x)));
+    if (r?.ok) { const url = what.shot?.url ?? what.voice?.url; if (url) mineUrls.current.set(r.id, url); setWaiting((w) => w.map((x) => (x.key === k ? { ...x, sent: r.id } : x))); await load(); } else setWaiting((w) => w.map((x) => (x.key === k ? { ...x, error: r?.message ?? "It didn't send." } : x)));
   }
   const stopEditing = () => { setEditing(null); write(""); setOops(""); };
   const edit = (m: Msg) => { setQuote(null); setShot(null); setEditing(m); write(m.text); input.current?.focus(); write(m.text); };
@@ -216,7 +220,7 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
     commit({ ...now.current, msgs: now.current.msgs.map((x) => (x.id === m.id ? { ...x, poll: { mine, options: m.poll!.options.map((o, j) => ({ ...o, n: o.n - Number(j === was) + Number(j === mine) })) } } : x)) });
     votePoll(m.id, i).catch(() => null).then((r) => { if (!r?.ok) setOops(r?.message ?? "Your vote didn't go through."); load(); });
   };
-  const asQuote = (m: Msg | null): Msg["quote"] => m && { id: m.id, by: data.people[m.by ?? 0]?.name ?? null, text: isSticker(m.sticker) ? `Sticker: ${STICKERS[m.sticker]}` : m.text.slice(0, 90) || "Picture" };
+  const asQuote = (m: Msg | null): Msg["quote"] => m && { id: m.id, by: data.people[m.by ?? 0]?.name ?? null, text: isSticker(m.sticker) ? `Sticker: ${STICKERS[m.sticker]}` : m.text.slice(0, 90) || (m.spoken ? "Voice note" : "Picture") };
   function submit() {
     const t = text.trim();
     if ((!t && !shot) || busy) return;
@@ -290,11 +294,12 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
   const half = /(?:^|\s)@([a-z0-9_.-]{0,30})$/i.exec(text)?.[1]?.toLowerCase();
   const offers = half === undefined ? [] : Object.values(data.people).map((p) => p.name).filter((n) => n !== me?.name && n.startsWith(half) && n !== half).slice(0, 4);
 
-  const bubble = (m: { id?: number; text: string; sticker: string | null; quote: Msg["quote"]; pic?: Pic | null; shot?: Shrunk | null; poll?: Poll | null; edited?: boolean }, stamp: string) => { const local = m.shot?.url ?? mineUrls.current.get(m.id ?? 0), p = m.pic ?? m.shot; return <>
+  const bubble = (m: { id?: number; text: string; sticker: string | null; quote: Msg["quote"]; pic?: Pic | null; shot?: Shrunk | null; poll?: Poll | null; edited?: boolean; voice?: Recorded | Voice | null; spoken?: boolean }, stamp: string) => { const local = m.shot?.url ?? mineUrls.current.get(m.id ?? 0), p = m.pic ?? m.shot; return <>
     {m.quote && <button type="button" className="quote" onClick={() => { if (Date.now() - opened.current > 700) jump(m.quote!.id); }}>{m.quote.by && <b>{m.quote.by}</b>}<span>{m.quote.text}</span></button>}
     {p && <button type="button" className="pic" aria-label="Open the picture" style={{ aspectRatio: `${p.w} / ${p.h}`, width: Math.round(Math.max(130, Math.min(250, (300 * p.w) / p.h))) }} onClick={() => { if (Date.now() - opened.current > 700) setZoom(local ?? picUrl(m.pic!.id)); }}>
       <img src={local ?? picUrl(m.pic!.id, true)} alt="" draggable={false} /></button>}
-    {isSticker(m.sticker) ? <Sticker name={m.sticker} size={112} /> : m.text ? <p className={onlyEmoji(m.text) ? "emoji" : undefined}><Names text={m.text} /></p> : !p && <p className="faded">Picture cleared</p>}
+    {m.voice && <VoiceNote url={"url" in m.voice ? m.voice.url : mineUrls.current.get(m.id!) ?? picUrl(m.voice.id)} seconds={m.voice.seconds} wave={m.voice.wave} ready={() => Date.now() - opened.current > 700} />}
+    {m.voice ? null : isSticker(m.sticker) ? <Sticker name={m.sticker} size={112} /> : m.text ? <p className={onlyEmoji(m.text) ? "emoji" : undefined}><Names text={m.text} /></p> : !p && <p className="faded">{m.spoken ? "Voice note cleared" : "Picture cleared"}</p>}
     {m.poll && (() => { const all = m.poll.options.reduce((n, o) => n + o.n, 0); return <div className="poll">{m.poll.options.map((o, i) => <button key={i} type="button" aria-pressed={m.poll!.mine === i} onClick={() => vote(m as Msg, i)}><i style={{ width: `${all ? (o.n / all) * 100 : 0}%` }} /><span>{o.text}</span><b>{o.n}</b></button>)}<small>{all === 1 ? "1 vote" : `${all} votes`}</small></div>; })()}
     <time>{m.edited && "edited "}{stamp}</time></>; };
 
@@ -325,7 +330,7 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
                 {!mine && (cont ? <i className="gap" /> : who ? <Link href={`/players/${who.name}`} aria-label={`${who.name}'s profile`}><Avatar name={who.name} look={who.look} size={30} /></Link> : <i className="gap" />)}
                 <div className="stack">
                   {!mine && !cont && <p className="from">{who ? <Link href={`/players/${who.name}`}>{who.name}</Link> : "Deleted player"}{who?.flag && <small>holds the flag</small>}{who && who.role !== "player" && <small className="staff-tag">{who.role === "moderator" ? "Moderator" : who.role === "organiser" ? "Organiser" : "Co-organiser"}</small>}</p>}
-                  <div className={`bubble${isSticker(m.sticker) ? " bare" : ""}${m.pic ? " withpic" : ""}${m.pic && !m.text ? " only" : ""}${m.poll ? " haspoll" : ""}${m.edited ? " edited" : ""}`} {...press(m)}>{bubble(m, clock.format(at))}</div>
+                  <div className={`bubble${isSticker(m.sticker) ? " bare" : ""}${m.pic ? " withpic" : ""}${m.pic && !m.text ? " only" : ""}${m.poll ? " haspoll" : ""}${m.voice ? " hasvoice" : ""}${m.edited ? " edited" : ""}`} {...press(m)}>{bubble(m, clock.format(at))}</div>
                   {m.reactions.length > 0 && <div className="under">{m.reactions.map((r) => <button key={r.kind} type="button" className="chip" aria-pressed={r.mine} aria-label={`${r.kind}, ${r.n}`} onClick={() => act(m, r.kind)}><span aria-hidden>{REACTIONS[r.kind]}</span>{r.n}</button>)}</div>}
                 </div>
                 <button type="button" className="dots" aria-label="Message options" onClick={() => show(m)}><Icon d={ICON.dots} /></button>
@@ -333,7 +338,7 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
             </Fragment>
           );
         })}
-        {unsent.map((w) => <div key={`w${w.key}`} className="msg-row mine"><div className="stack"><div className={`bubble${w.sticker ? " bare" : ""}${w.shot ? " withpic" : ""}${w.shot && !w.text ? " only" : ""}${w.error ? " failed" : " sending"}`}>{bubble(w, w.error ? "" : "Sending…")}</div>
+        {unsent.map((w) => <div key={`w${w.key}`} className="msg-row mine"><div className="stack"><div className={`bubble${w.sticker ? " bare" : ""}${w.shot ? " withpic" : ""}${w.shot && !w.text ? " only" : ""}${w.voice ? " hasvoice" : ""}${w.error ? " failed" : " sending"}`}>{bubble(w, w.error ? "" : "Sending…")}</div>
           {w.error && <p className="oops" role="alert">{w.error} <button type="button" onClick={() => send(w, w.quote, w.key)}>Try again</button> <button type="button" onClick={() => { if (!text && !shot) { write(w.text); setShot(w.shot); } setWaiting((a) => a.filter((x) => x.key !== w.key)); }}>{w.text || w.shot ? "Edit" : "Remove"}</button></p>}</div></div>)}
       </div>
 
@@ -348,17 +353,18 @@ export default function Chat({ room, first, readTo, me, staff, path, empty, zone
         {(busy || shot) && <div className="holding">
           {shot && !busy ? <img src={shot.url} alt="Your picture" /> : <i />}<span>{busy ? "Getting it ready…" : "Add words if you like, then send"}</span>{shot && !busy && <button type="button" aria-label="Take the picture out" {...stay} onClick={() => setShot(null)}><Icon d={ICON.x} /></button>}</div>}
         <div className="line">
-          <button type="button" className="tool" aria-label="Stickers" aria-expanded={tray} onClick={() => { setTray(!tray); input.current?.blur(); }}><Icon d={ICON.face} /></button>
-          <button type="button" className="tool" aria-label="Add a picture" onClick={() => files.current?.click()}><Icon d={ICON.photo} /></button>
-          {!typing && !text && !shot && !editing && <button type="button" className="tool" aria-label="Make a poll" onClick={() => setAsking(true)}><Icon d={ICON.poll} /></button>}
+          {!editing && <button type="button" className="tool plus" aria-label="Picture, poll or sticker" aria-expanded={tray} onClick={() => { setTray(!tray); input.current?.blur(); }}><Icon d={ICON.plus} /></button>}
           <input ref={files} type="file" accept="image/*" hidden tabIndex={-1} onChange={(e) => pick(e.target.files?.[0])} />
           <div ref={input} className={`box${text ? "" : " blank"}`} data-hint="Message" role="textbox" aria-multiline aria-label="Message" contentEditable suppressContentEditableWarning enterKeyHint="send" onFocus={enter} onBlur={leave} onInput={typed}
             onPaste={(e) => { e.preventDefault(); const f = image(e.clipboardData); if (f) pick(f, true); else document.execCommand("insertText", false, e.clipboardData.getData("text/plain")); }}
             onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); pick(image(e.dataTransfer)); }}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); submit(); } }} />
-          <button type="submit" className="tool send" aria-label="Send" disabled={(!text.trim() && !shot) || busy} {...stay}><Icon d={ICON.send} /></button>
+          {!text.trim() && !shot && !busy && !editing ? <Mic onStart={() => { setTray(false); setOops(""); }} onProblem={setOops} onSend={(voice) => { send({ text: "", sticker: null, shot: null, voice }, asQuote(quote)); setQuote(null); }} />
+            : <button type="submit" className="tool send" aria-label="Send" disabled={(!text.trim() && !shot) || busy} {...stay}><Icon d={ICON.send} /></button>}
         </div>
-        {tray && <ul className="tray" aria-label="Stickers">{(Object.keys(STICKERS) as StickerKey[]).map((k) => <li key={k}><button type="button" title={STICKERS[k]} onClick={() => { setTray(false); send({ text: "", sticker: k, shot: null }, asQuote(quote)); setQuote(null); }}><Sticker name={k} size={62} /></button></li>)}</ul>}
+        {tray && !editing && <div className="tray-box">
+          <div className="tray-top"><button type="button" onClick={() => { setTray(false); files.current?.click(); }}><Icon d={ICON.photo} />Picture</button><button type="button" onClick={() => { setTray(false); setAsking(true); }}><Icon d={ICON.poll} />Poll</button></div>
+          <ul className="tray" aria-label="Stickers">{(Object.keys(STICKERS) as StickerKey[]).map((k) => <li key={k}><button type="button" title={STICKERS[k]} onClick={() => { setTray(false); send({ text: "", sticker: k, shot: null }, asQuote(quote)); setQuote(null); }}><Sticker name={k} size={62} /></button></li>)}</ul></div>}
       </form> : <div className="say"><Link className="btn" href={`/login?next=${encodeURIComponent(path)}`}>Sign in to chat</Link></div>}
 
       <PollForm open={asking} onClose={() => setAsking(false)} onAsk={async (q, options) => { const r = await say(room, { text: q, poll: options }).catch(() => null); if (!r?.ok) return r?.message ?? "No connection. Try again."; bottom.current = true; load(); return ""; }} />

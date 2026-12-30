@@ -256,6 +256,7 @@ export const comments = pgTable("comments", {
   parentId: integer("parent_id").references((): AnyPgColumn => comments.id, { onDelete: "cascade" }),
   body: text("body").notNull(),
   sticker: text("sticker"), // a key from lib/stickers.ts, sent instead of words
+  voice: boolean("voice").notNull().default(false), // a voice note; the sound itself is in pictures, and is cleared like one
   score: integer("score").notNull().default(0),
   editedAt: when("edited_at"),
   removedAt: when("removed_at"),
@@ -265,7 +266,7 @@ export const comments = pgTable("comments", {
   index("comments_lobby").on(t.id).where(sql`${t.lobby}`), index("comments_post").on(t.postId), index("comments_cup").on(t.cupId), index("comments_match").on(t.matchId), index("comments_author").on(t.authorId),
 ]);
 
-// A picture in a chat message or a post. The files live in file storage, or in here until that's set up.
+// A picture in a chat message or a post, or a voice note in a chat. The files live in file storage, or in here until that's set up.
 // When its message, post or owner goes, it's left belonging to nothing and the tidy-up clears it.
 export const pictures = pgTable("pictures", {
   id: serial("id").primaryKey(),
@@ -279,6 +280,8 @@ export const pictures = pgTable("pictures", {
   h: integer("h").notNull(),
   size: integer("size").notNull(),
   hasSmall: boolean("has_small").notNull(),
+  seconds: integer("seconds"), // only voice notes have a length and a wave
+  wave: text("wave"),
   stored: boolean("stored").notNull().default(false),
   full: bytes("full"),
   small: bytes("small"),

@@ -15,8 +15,9 @@ export const RULES = {
   playDays: { group: "Friendlies", label: "Time to play after accepting", start: 3, options: [1, 2, 3, 5, 7], say: days },
   answerDays: { group: "Friendlies", label: "Time to answer a challenge", start: 2, options: [1, 2, 3, 7], say: days },
   freeMinutes: { group: "Friendlies", label: "“I'm free to play” lasts", start: 60, options: [30, 60, 120, 180], say: (n) => (n < 60 ? `${n} minutes` : hours(n / 60)) },
-  pictures: { group: "Pictures", label: "Pictures each person can send a day", hint: "Your team has no limit.", start: 20, options: [0, 5, 10, 20, 50], say: (n) => (n ? String(n) : "None") },
-  chatDays: { group: "Pictures", label: "Chat pictures are kept for", hint: "Pictures in posts always stay.", start: 30, options: [7, 14, 30, 60], say: days },
+  pictures: { group: "Pictures and voice notes", label: "Pictures each person can send a day", hint: "Your team has no limit.", start: 20, options: [0, 5, 10, 20, 50], say: (n) => (n ? String(n) : "None") },
+  voices: { group: "Pictures and voice notes", label: "Voice notes each person can send a day", hint: "Your team has no limit.", start: 20, options: [0, 5, 10, 20, 50], say: (n) => (n ? String(n) : "None") },
+  chatDays: { group: "Pictures and voice notes", label: "Chat pictures and voice notes are kept for", hint: "Pictures in posts always stay.", start: 30, options: [7, 14, 30, 60], say: days },
 } satisfies Record<string, Rule>;
 export type RuleKey = keyof typeof RULES;
 export type Rules = Record<RuleKey, number>;

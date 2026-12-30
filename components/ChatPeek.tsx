@@ -11,7 +11,7 @@ export default async function ChatPeek() {
   return (
     <Link className="card peekchat" href="/community">
       <span className="ends"><b>Community chat</b><small>Open the chat</small></span>
-      {msgs.slice(-3).map((m) => { const p = people[m.by ?? 0]; return <span key={m.id} className="peekline">{p && <Avatar name={p.name} look={p.look} size={24} />}<span><b>{p?.name ?? "Deleted player"}</b> {isSticker(m.sticker) ? `sent a sticker: ${STICKERS[m.sticker]}` : m.text || "sent a picture"}</span></span>; })}
+      {msgs.slice(-3).map((m) => { const p = people[m.by ?? 0]; return <span key={m.id} className="peekline">{p && <Avatar name={p.name} look={p.look} size={24} />}<span><b>{p?.name ?? "Deleted player"}</b> {isSticker(m.sticker) ? `sent a sticker: ${STICKERS[m.sticker]}` : m.text || (m.spoken ? "sent a voice note" : "sent a picture")}</span></span>; })}
     </Link>
   );
 }

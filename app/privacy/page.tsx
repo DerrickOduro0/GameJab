@@ -10,6 +10,7 @@ const PARTS = [
   ["Connection addresses", "We briefly count sign-in and sign-up attempts by internet address, to stop abuse. The count is cleared within a few days."],
   ["Score screenshots", "The screenshots sent with scores can only be opened by the two players and the organisers. They're deleted after two weeks. Crop out anything private first."],
   ["Pictures", "Pictures in posts and chats can be seen by anyone. We remove hidden details like where a photo was taken before it's sent. Chat pictures are deleted after a while (usually 30 days), and pictures in posts stay until you delete the post."],
+  ["Voice notes", "Anyone who can read a chat can play its voice notes. Your microphone is only on while you're recording. Voice notes are deleted after a while, like chat pictures (usually 30 days)."],
   ["Phone alerts", "If you turn them on, we keep the address your browser gives us for that device, and send alerts through your browser maker's service. Turning alerts off or signing out deletes it."],
   ["Leaving", "You can delete your account in Settings at any time. That removes your profile, posts, comments and number. Results from cups you played stay under your in-game username."],
 ];

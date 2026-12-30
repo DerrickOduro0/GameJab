@@ -6,7 +6,7 @@ import { getDb } from "./db";
 import { banners, pictures } from "./db/schema";
 import { getRules, rulesFrom } from "./queries";
 import { dropFiles, hasFiles, putFile } from "./files";
-import { MAX_MOVING, MAX_SMALL, MAX_STILL } from "./pictures";
+import { MAX_MOVING, MAX_SMALL, MAX_STILL, MAX_VOICE, VOICE_SECONDS } from "./pictures";
 
 // Pictures go to file storage. Until its key is set they're kept in the database, which has less room.
 const ROOM = { files: 1_000_000_000, database: 150_000_000 };
@@ -75,7 +75,29 @@ export async function keepPictures(me: Me, form: FormData, max: number): Promise
   return { ids };
 }
 
-// Clears chat pictures after the time the organiser chose, and ones nothing uses any more, then moves waiting ones into file storage.
+// The same for a voice note. The kind is read from the sound itself.
+export async function keepVoice(me: Me, form: FormData): Promise<{ id: number } | { problem: string }> {
+  const f = form.get("voice"), wrong = { problem: "That voice note didn't work. Try again." };
+  if (!(f instanceof File) || f.size < 200 || f.size > MAX_VOICE) return wrong;
+  const data = new Uint8Array(await f.arrayBuffer()), word = (i: number) => String.fromCharCode(...data.subarray(i, i + 4));
+  const type = word(4) === "ftyp" ? "audio/mp4" : word(0) === "OggS" ? "audio/ogg" : data[0] === 0x1a && data[1] === 0x45 && data[2] === 0xdf && data[3] === 0xa3 ? "audio/webm" : null;
+  if (!type) return wrong;
+  const s = await storage();
+  if (s.part >= 0.9) return { problem: "There's no room for voice notes right now. Write it instead." };
+  const { voices } = await getRules();
+  if (!isStaff(me)) {
+    if (!voices) return { problem: "Voice notes are switched off for now." };
+    if (await overLimit(`voices:${me.id}`, voices, 1440)) return { problem: `That's ${voices} voice notes today. Try again tomorrow.` };
+  }
+  const seconds = Math.min(VOICE_SECONDS, Math.max(1, Math.round(Number(form.get("seconds")) || 1))), sent = String(form.get("wave") ?? ""), wave = /^\d{36}$/.test(sent) ? sent : "3".repeat(36);
+  const name = randomUUID();
+  let stored = false;
+  if (s.files) try { await putFile(name, data, type); stored = true; } catch (error) { console.error("File storage failed, keeping the voice note in the database:", error); }
+  const [row] = await (await getDb()).insert(pictures).values({ name, userId: me.id, type, w: 0, h: 0, size: data.length, hasSmall: false, seconds, wave, stored, full: stored ? null : data }).returning({ id: pictures.id });
+  return { id: row.id };
+}
+
+// Clears chat pictures and voice notes after the time the organiser chose, and ones nothing uses any more, then moves waiting ones into file storage.
 export async function tidyPictures() {
   const db = await getDb(), { chatDays } = await rulesFrom(db), ago = (hours: number) => new Date(Date.now() - hours * 3_600_000);
   const old = await db.select({ id: pictures.id, name: pictures.name, stored: pictures.stored, hasSmall: pictures.hasSmall }).from(pictures)

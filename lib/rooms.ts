@@ -11,7 +11,8 @@ export function parseRoom(v: unknown): { room: Room; kind: "lobby" | "cup" | "ma
 }
 
 export type Person = { name: string; role: string; look: Look | null; flag: boolean };
-export type Msg = { id: number; by: number | null; at: string; text: string; sticker: string | null; pic: Pic | null; poll: Poll | null; edited: boolean; quote: { id: number; by: string | null; text: string } | null; reactions: Reacted };
+export type Msg = { id: number; by: number | null; at: string; text: string; sticker: string | null; pic: Pic | null; poll: Poll | null; voice: Voice | null; spoken: boolean; edited: boolean; quote: { id: number; by: string | null; text: string } | null; reactions: Reacted };
 export type Poll = { options: { text: string; n: number }[]; mine: number | null };
+export type Voice = { id: number; seconds: number; wave: string };
 export const EDIT_MINUTES = 15, POLL_MAX = 6;
 export type RoomData = { v: number; pinned: { id: number; by: string | null; text: string } | null; msgs: Msg[]; people: Record<number, Person>; more: boolean };
