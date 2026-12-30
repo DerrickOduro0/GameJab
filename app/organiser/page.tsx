@@ -16,6 +16,7 @@ const TOOLS = [
   ["The flag", "Who holds it and who's in line", "/organiser/flag", "M5 3h2v1h12l-3 5 3 5H7v7H5z"],
   ["People", "Your team, suspensions, password links", "/organiser/people", "M9 5a3.5 3.5 0 1 1 0 7 3.5 3.5 0 0 1 0-7zM2 20c0-4 3-6 7-6s7 2 7 6zM16 5.5a3 3 0 1 1 0 6zM17.5 14c3 .4 4.5 2.5 4.5 6h-4c0-2.500-.8-4.500-2-6z"],
   ["Reports", "What players have flagged", "/organiser/reports", "M12 3l10 18H2zM11 10v5h2v-5zM11 16.5v2h2v-2z"],
+  ["Home banner", "Your own pictures at the top of the home page", "/organiser/banner", "M2 5h20v14H2zM5 16h14l-5-6-3.500 4-2-2z"],
   ["Highlights", "Videos on the Watch page", "/organiser/videos", "M3 5h18v14H3zM10 8.500v7l6-3.500z"],
   ["Write a post", "Share news with everyone", "/community/new", "M3 4h18v12h-9l-5 5v-5H3z"],
   ["Site settings", "Your links and blocked words", "/organiser/settings", "M4 4h16v4H4zM4 10h7v10H4zM13 10h7v10h-7z"],

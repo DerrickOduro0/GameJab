@@ -299,6 +299,20 @@ export const pollVotes = pgTable("poll_votes", {
   choice: integer("choice").notNull(),
 }, (t) => [primaryKey({ columns: [t.commentId, t.userId] })]);
 
+// The organiser's own pictures for the banner at the top of the home page.
+export const banners = pgTable("banners", {
+  id: serial("id").primaryKey(),
+  pictureId: integer("picture_id").notNull().references(() => pictures.id, { onDelete: "cascade" }),
+  place: text("place", { enum: ["first", "last", "cup", "flag"] }).notNull(),
+  focus: text("focus", { enum: ["top", "center", "bottom"] }).notNull().default("top"),
+  title: text("title").notNull().default(""),
+  body: text("body").notNull().default(""),
+  label: text("label").notNull().default(""),
+  href: text("href").notNull().default(""),
+  shown: boolean("shown").notNull().default(true),
+  createdAt: createdAt(),
+}, (t) => [index("banners_picture").on(t.pictureId)]);
+
 // How far each person has read. "posts" is the list of posts.
 export const reads = pgTable("reads", {
   userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),

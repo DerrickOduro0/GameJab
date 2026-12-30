@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, isNotNull, isNull, lt, or, sql } from "drizzle-o
 import { randomUUID } from "node:crypto";
 import { isStaff, overLimit, type Me } from "./auth";
 import { getDb } from "./db";
-import { pictures } from "./db/schema";
+import { banners, pictures } from "./db/schema";
 import { getRules, rulesFrom } from "./queries";
 import { dropFiles, hasFiles, putFile } from "./files";
 import { MAX_MOVING, MAX_SMALL, MAX_STILL } from "./pictures";
@@ -79,7 +79,7 @@ export async function keepPictures(me: Me, form: FormData, max: number): Promise
 export async function tidyPictures() {
   const db = await getDb(), { chatDays } = await rulesFrom(db), ago = (hours: number) => new Date(Date.now() - hours * 3_600_000);
   const old = await db.select({ id: pictures.id, name: pictures.name, stored: pictures.stored, hasSmall: pictures.hasSmall }).from(pictures)
-    .where(or(and(isNull(pictures.commentId), isNull(pictures.postId), lt(pictures.createdAt, ago(3))), and(isNotNull(pictures.commentId), lt(pictures.createdAt, ago(chatDays * 24))))).limit(100);
+    .where(or(and(isNull(pictures.commentId), isNull(pictures.postId), lt(pictures.createdAt, ago(3)), sql`not exists (select 1 from ${banners} where ${banners.pictureId} = ${pictures.id})`), and(isNotNull(pictures.commentId), lt(pictures.createdAt, ago(chatDays * 24))))).limit(100);
   const gone = old.filter((p) => !p.stored || hasFiles());
   if (gone.length) {
     await dropFiles(gone.filter((p) => p.stored).flatMap((p) => (p.hasSmall ? [p.name, `${p.name}-s`] : [p.name])));

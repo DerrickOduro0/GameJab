@@ -28,7 +28,7 @@ async function encode(canvas: HTMLCanvasElement, qualities: number[], aim: numbe
 const file = (b: Blob, name: string) => new File([b], name, { type: b.type });
 
 // `asIs` is for GIFs and stickers from the keyboard, which would stop moving if they were drawn again.
-export async function shrink(source: Blob, asIs = false): Promise<Shrunk> {
+export async function shrink(source: Blob, asIs = false, wide = false): Promise<Shrunk> {
   const image = await createImageBitmap(source).catch(() => null);
   if (!image) throw new PictureProblem("That picture couldn't be read. Try another.");
   const { width: w, height: h } = image;
@@ -38,9 +38,9 @@ export async function shrink(source: Blob, asIs = false): Promise<Shrunk> {
   }
   let full: Blob | null = null;
   // Step down gently, so names and numbers in a squad screenshot stay readable.
-  for (const [side, aim] of [[1280, 150_000], [1080, 250_000], [900, MAX_STILL]]) {
+  for (const [side, aim] of [...(wide ? [[1600, 390_000]] : []), [1280, 150_000], [1080, 250_000], [900, MAX_STILL]]) {
     full = await encode(draw(image, side), [0.8, 0.72, 0.64, 0.56], aim);
-    if (full && full.size <= 250_000) break;
+    if (full && full.size <= (wide ? MAX_STILL : 250_000)) break;
   }
   const small = await encode(draw(image, 480), [0.68, 0.55, 0.42], 22_000);
   if (!full || !small || full.size > MAX_STILL) throw new PictureProblem("That picture couldn't be read. Try another.");

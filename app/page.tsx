@@ -8,11 +8,14 @@ import { FlagArt } from "@/components/Flag";
 import { Countdown, LiveRefresh } from "@/components/Live";
 import { MatchRow } from "@/components/Match";
 import PostCard from "@/components/PostCard";
+import OwnSlide, { Backdrop } from "@/components/OwnSlide";
+import Slider from "@/components/Slider";
 import Stadium from "@/components/Stadium";
 import { TopPlayers } from "@/components/Table";
 import Todo from "@/components/Todo";
 import { FlagBoard, Scoreboard, spotlight } from "@/components/Watch";
 import { getMe } from "@/lib/auth";
+import { listBanners } from "@/lib/banners";
 import { getDb } from "@/lib/db";
 import { entries } from "@/lib/db/schema";
 import { formatTime, formatWhen } from "@/lib/format";
@@ -35,23 +38,26 @@ const HOW = [
 const Head = ({ title, href, all }: { title: string; href: string; all: string }) => <div className="ends"><h2>{title}</h2><Link href={href}>{all}</Link></div>;
 const ORDER = { live: 0, open: 1, closed: 2, finished: 3, draft: 4 };
 
-// Each thing appears once: the flag (or the main cup) at the top, then short lines for what is on right now, competitions, matches and talk. Videos are only on Watch.
+// Each thing appears once: the main cup and the flag slide by in the banner at the top, then short lines for what is on right now, competitions, matches and talk. Videos are only on Watch.
 export default async function Home() {
-  const [me, holder, bout, view, scores, cups, board, talk, live] = await Promise.all([
-    getMe(), getHolder(), getBout(), getFeaturedCup(), getScores(), listCups(), getLeaderboard(), listPosts({ limit: 2 }), listLive(),
+  const [me, holder, bout, view, scores, cups, board, talk, live, pics] = await Promise.all([
+    getMe(), getHolder(), getBout(), getFeaturedCup(), getScores(), listCups(), getLeaderboard(), listPosts({ limit: 2 }), listLive(), listBanners(),
   ]);
   const free = await freeNow(me);
   const steps = (me ? await nextSteps(me) : []).filter((s) => s.urgent || s.href !== `/matches/${bout?.match.id}`); // the panel already has the flag match
   const mine = holder !== null && me?.username === holder.username;
   const playing = me && bout && [bout.holder, bout.challenger].some((p) => p.username === me.username);
-  // The main thing: a cup to join, or else the flag, or else the cup being played.
+  // The banner: a cup to join or the one being played, then the flag, with the organiser's own pictures around them.
   const open = cups.filter((c) => c.cup.status === "open" && c.players < c.cup.capacity).sort((a, b) => Number(a.cup.sample) - Number(b.cup.sample));
   const joined = me && open.length ? new Set((await (await getDb()).select({ id: entries.cupId }).from(entries).where(and(eq(entries.userId, me.id), ne(entries.status, "declined")))).map((e) => e.id)) : new Set<number>();
   const joining = open.find((c) => !joined.has(c.cup.id)), left = joining ? joining.cup.capacity - joining.players : 0;
   const running = view && view.cup.status !== "finished" ? view : null;
-  const main = joining ? joining.cup.id : holder ? null : view?.cup.id;
+  const cup = joining?.cup ?? running?.cup, game = !joining && running ? spotlight(running) : null;
+  const main = cup?.id ?? (holder ? null : view?.cup.id);
+  const own = (place: "first" | "last") => pics.filter((b) => b.shown && b.place === place).map((b) => <OwnSlide key={`own-${b.id}`} banner={b} />);
+  const behind = (place: "cup" | "flag") => { const b = pics.findLast((x) => x.shown && x.place === place); return b && <Backdrop banner={b} />; };
   const busy = cups.some((c) => ["open", "closed", "live"].includes(c.cup.status));
-  const top = !joining && !holder && view ? spotlight(view)?.id : null; // the match already in the panel at the top
+  const top = game?.id; // the match already in the panel at the top
   const list = cups.filter((c) => c.cup.id !== main).sort((a, b) => ORDER[a.cup.status] - ORDER[b.cup.status]);
   const shown = (list.some((c) => c.cup.status !== "finished") ? list.filter((c) => c.cup.status !== "finished") : list).slice(0, 3);
   const games = scores.filter((s) => s.match.id !== top);
@@ -65,37 +71,46 @@ export default async function Home() {
     <>
       <LiveRefresh seconds={view?.cup.status === "live" || bout ? 15 : 60} />
       <Todo steps={steps} />
-      <section className="hero">
-        <Stadium />
-        <div className="in">
+      <Slider>
+        {own("first")}
+        {cup && <div key="cup" className="bill">{behind("cup") ?? <Stadium />}<div className="in">
           {joining ? <div>
-            <h1>{joining.cup.name}</h1>
-            <p>{joining.cup.about || explain(joining.cup.format, joining.cup.capacity)}{joining.cup.prize && ` Prize: ${joining.cup.prize}.`}</p>
-            <div className="places"><div className="fill"><i style={{ width: `${(joining.players / joining.cup.capacity) * 100}%` }} /></div><b>{left} {left === 1 ? "place" : "places"} left</b></div>
-            <div className="acts"><Link className="btn" href={`/cups/${joining.cup.slug}#enter`}>Join the cup</Link>{!me && <Link className="btn ghost" href="/login?next=/">Sign in</Link>}{joining.cup.sample && <span className="tag">Sample data</span>}</div>
-          </div> : holder ? <div>
-            <h1><FlagArt size={48} />{mine ? "You hold the flag" : `${holder.name} holds the flag`}</h1>
-            <p>Held for {heldFor(holder.since)}, with {defended(holder.defences)}. {mine ? "Keep winning to keep it." : "Beat them and it's yours."}</p>
-            <div className="acts">{playing ? <Link className="btn" href={`/matches/${bout!.match.id}`}>Open your flag match</Link> : <Link className="btn" href="/flag">{mine ? "See who's in line" : "Challenge for the flag"}</Link>}{!me && <Link className="btn ghost" href="/signup">Join the community</Link>}</div>
-          </div> : running ? <div>
-            <h1>{running.cup.name}</h1>
-            <p>{running.cup.about || explain(running.cup.format, Math.max(2, running.players.length))}</p>
-            <div className="acts"><Link className="btn" href={`/cups/${running.cup.slug}`}>Follow it</Link>{!me && <Link className="btn ghost" href="/signup">Join the community</Link>}{running.cup.sample && <span className="tag">Sample data</span>}</div>
+            <h1>{cup.name}</h1>
+            <p>{cup.about || explain(cup.format, cup.capacity)}{cup.prize && ` Prize: ${cup.prize}.`}</p>
+            <div className="places"><div className="fill"><i style={{ width: `${(joining.players / cup.capacity) * 100}%` }} /></div><b>{left} {left === 1 ? "place" : "places"} left</b><b className="fact">{!cup.startsAt ? "Starts when enough players are in" : isOverdue(cup) ? "New date coming soon" : formatWhen(cup.startsAt)}</b></div>
+            <div className="acts"><Link className="btn" href={`/cups/${cup.slug}#enter`}>Join the cup</Link>{!me && <Link className="btn ghost" href="/login?next=/">Sign in</Link>}{cup.sample && <span className="tag">Sample data</span>}</div>
           </div> : <div>
+            <h1>{cup.name}</h1>
+            <p>{cup.about || explain(cup.format, Math.max(2, running!.players.length))}</p>
+            <b className="fact">{game?.home && game.away ? `${game.state === "live" ? "Live now" : "Next"}: ${game.home.name} v ${game.away.name}` : isOverdue(cup) ? "New date coming soon" : `${running!.players.length} of ${cup.capacity} players in`}</b>
+            <div className="acts"><Link className="btn" href={`/cups/${cup.slug}`}>Follow it</Link>{!me && <Link className="btn ghost" href="/signup">Join the community</Link>}{cup.sample && <span className="tag">Sample data</span>}</div>
+          </div>}
+          {joining ? <div className="board"><strong>{joining.players} <small>of {cup.capacity} in</small></strong>{cup.startsAt && !isOverdue(cup) ? <><Countdown to={cup.startsAt.toISOString()} /><p>{formatWhen(cup.startsAt)}</p></> : <p className="count-late">{cup.startsAt ? "New date coming soon" : "When enough players are in"}</p>}</div> : <Scoreboard view={running!} />}
+        </div></div>}
+        {holder && <div key="flag" className="bill flagshot">{behind("flag") ?? <span className="bigflag"><FlagArt size={300} /></span>}<div className="in">
+          <div>
+            <h1>{mine ? "You hold the flag" : `${holder.name} holds the flag`}</h1>
+            <p>Held for {heldFor(holder.since)}, with {defended(holder.defences)}. {mine ? "Keep winning to keep it." : "Beat them and it's yours."}</p>
+            {bout && <b className="fact">{bout.match.state === "live" ? "Live now" : "Flag match"}: {bout.holder.name} v {bout.challenger.name}</b>}
+            <div className="acts">{playing ? <Link className="btn" href={`/matches/${bout!.match.id}`}>Open your flag match</Link> : <Link className="btn" href="/flag">{mine ? "See who's in line" : "Challenge for the flag"}</Link>}{!me && <Link className="btn ghost" href="/signup">Join the community</Link>}</div>
+          </div>
+          <FlagBoard holder={holder} bout={bout} mine={!!playing} />
+        </div></div>}
+        {!cup && !holder && <div key="none" className="bill keep">{behind("cup") ?? <Stadium />}<div className="in">
+          <div>
             <h1>The next cup is coming</h1>
             <p>Cups and leagues for eFootball Mobile, played by the community. Be there when the next one opens.</p>
             <div className="acts"><NextCup />{!me && <Link className="btn ghost" href="/community">See the chat</Link>}</div>
-          </div>}
-          {joining ? <div className="board"><strong>{joining.players} <small>of {joining.cup.capacity} in</small></strong>{joining.cup.startsAt && !isOverdue(joining.cup) ? <><Countdown to={joining.cup.startsAt.toISOString()} /><p>{formatWhen(joining.cup.startsAt)}</p></> : <p className="count-late">{joining.cup.startsAt ? "New date coming soon" : "When enough players are in"}</p>}</div>
-            : holder ? <FlagBoard holder={holder} bout={bout} mine={!!playing} /> : view && <Scoreboard view={view} />}
-        </div>
-      </section>
+          </div>
+          {view && <Scoreboard view={view} />}
+        </div></div>}
+        {own("last")}
+      </Slider>
 
       <section className="band"><div className="in strips">
         {live[0] && <Link className="card strip" href="/watch"><em className="onnow" /><span><b>{live.length > 1 ? `${live.length} live now` : "Live now"}</b><small>{live.length > 1 ? live.map((l) => l.username ?? l.title).slice(0, 3).join(", ") : `${live[0].title}, by ${live[0].by}`}</small></span><i>Watch</i></Link>}
         <Link className="card strip" href="/friendlies">{free.list.length ? <Avatar name={free.list[0].username} look={free.list[0].look} size={34} /> : <svg viewBox="0 0 24 24" aria-hidden><path d="M7 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM17 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM2 20v-4a4 4 0 0 1 4-4h2a4 4 0 0 1 3 1.400V20zM13 20v-6.600A4 4 0 0 1 16 12h2a4 4 0 0 1 4 4v4z" /></svg>}
           <span><b>{free.list.length > 1 ? `${free.list.length} players are free to play` : free.list.length ? `${free.list[0].username} is free to play` : "Want a game now?"}</b><small>{free.until ? `You're on the list until ${formatTime(free.until)}` : free.list.length ? "Challenge them to a friendly" : "Tell everyone you're free"}</small></span><i>{free.list.length ? "Challenge" : "Friendlies"}</i></Link>
-        {joining && holder && <Link className="card strip" href="/flag"><FlagArt size={34} /><span><b>{mine ? "You hold the flag" : `${holder.name} holds the flag`}</b><small>Held for {heldFor(holder.since)}, with {defended(holder.defences)}</small></span><i>{mine ? "See the line" : "Challenge"}</i></Link>}
       </div></section>
       {!me && <section className="band"><div className="in"><h2>How it works</h2><ol className="steps">{HOW.map(([t, d, icon]) => <li key={t}><svg viewBox="0 0 24 24" aria-hidden><path d={icon} fillRule="evenodd" /></svg><div><h3>{t}</h3><p>{d}</p></div></li>)}</ol></div></section>}
       {!busy && holder && <section className="band"><div className="in"><div className="card nextcup"><h3>No cup is open right now</h3><div className="acts"><NextCup className="btn small" /></div></div></div></section>}
