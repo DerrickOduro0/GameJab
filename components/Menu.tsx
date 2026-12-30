@@ -18,6 +18,7 @@ const ICON = {
   rules: "M5 3h14v18H5zM8 7v2h8V7zM8 11v2h8v-2zM8 15v2h5v-2z",
   lock: "M7 10V8a5 5 0 0 1 10 0v2h2v11H5V10zM9.500 10h5V8a2.500 2.500 0 0 0-5 0z",
   out: "M4 3h9v3H7v12h6v3H4zM15 7l6 5-6 5v-3.500h-5v-3h5z",
+  phone: "M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1zM8 5v11h8V5zM10.500 18v1.500h3V18z",
   link: "M4 5h7v3H7v9h9v-4h3v7H4zM13 3h8v8l-3-3-6 6-2-2 6-6z",
 };
 const Sign = ({ d }: { d: string }) => <svg viewBox="0 0 24 24" aria-hidden><path d={d} fillRule="evenodd" /></svg>;
@@ -46,6 +47,7 @@ export default function Menu({ me, unread, jobs, social }: { me: Me | null; unre
         <Item to="/friendlies" icon="duel">Friendlies</Item>
         <Item to="/leaderboard" icon="rank">Rankings</Item>
         <Item to="/watch/live" icon="live">Go live</Item>
+        <Item to="/app" icon="phone">Get the app</Item>
         <Item to="/rules" icon="rules">Rules</Item>
         <Item to="/privacy" icon="lock">Privacy</Item>
         {social.map(([label, url]) => <li key={label}><a href={url} target="_blank" rel="noopener"><Sign d={ICON.link} />GameJab on {label}</a></li>)}

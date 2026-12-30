@@ -38,7 +38,7 @@ export default function CupBracket({ view }: { view: CupView }) {
   };
   return (
     <div className="arena" style={{ "--c1": a, "--c2": b } as CSSProperties}>
-      {champion && final.id && view.cup.status === "finished" && <div className="confetti" aria-hidden>{Array.from({ length: 36 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 9) * 0.13}s`, background: ["#ffd60a", "#ff5d47", "#5cc4ff", "#ff7ac0", "#b998ff", "#fff"][i % 6] }} />)}</div>}
+      {champion && final.id && view.cup.status === "finished" && <div className="confetti" aria-hidden>{Array.from({ length: 36 }, (_, i) => <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 9) * 0.13}s`, background: ["#ffd60a", "#ff5d47", "#5cc4ff", "#9db4ff", "#7f9bff", "#fff"][i % 6] }} />)}</div>}
       <h2>{view.days ? "Knockout" : "Bracket"}</h2>
       <p>{champion ? `${champion.name} won it` : current ? `${current.label} now. ${whenText(current)}` : "The road to the trophy"}</p>
       <Bracket>

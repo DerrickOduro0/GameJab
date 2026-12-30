@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import Link from "next/link";
 import { AlertSync } from "@/components/Alerts";
-import Install from "@/components/Install";
+import { InstallWatch } from "@/components/Install";
 import Menu from "@/components/Menu";
 import Nav from "@/components/Nav";
 import { deskFor, getMe, isStaff } from "@/lib/auth";
@@ -24,7 +24,7 @@ export const metadata: Metadata = {
   description: "The eFootball Mobile community. Enter knockout cups, follow live brackets, and talk tactics with other players.",
   appleWebApp: { capable: true, title: "GameJab", statusBarStyle: "black" },
 };
-export const viewport: Viewport = { themeColor: "#120f1a", colorScheme: "dark", viewportFit: "cover" };
+export const viewport: Viewport = { themeColor: "#000000", colorScheme: "dark", viewportFit: "cover" };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   after(remindersOnVisit);
@@ -37,14 +37,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       <body>
         <a className="skip" href="#main">Skip to content</a>
         <header className="top"><div className="in"><Link className="brand" href="/">GameJab</Link><Nav username={me?.username ?? null} desk={desk} live={live.length > 0} />{me && <Link className="bell" href="/notifications" aria-label={`Notifications, ${unread} unread`}><svg viewBox="0 0 24 24" aria-hidden><path d="M12 3a6 6 0 0 0-6 6v5l-2 3h16l-2-3V9a6 6 0 0 0-6-6zM9 19a3 3 0 0 0 6 0z" /></svg>{unread > 0 && <b className="badge">{unread > 99 ? "99+" : unread}</b>}</Link>}<Menu me={me} unread={unread} jobs={jobs} social={social} /></div></header>
+        <InstallWatch />
         {me && <AlertSync username={me.username} />}
         <main id="main">{children}</main>
         <footer className="foot"><div className="in">
-          <Install />
-          <div className="ends">
-            <div><Link className="brand" href="/">GameJab</Link><p>A community eFootball Mobile tournament. Not affiliated with or endorsed by Konami.</p></div>
-            <ul>{social.map(([label, url]) => <li key={label}><a href={url} target="_blank" rel="noopener">{label}</a></li>)}<li><Link href="/watch">Watch</Link></li><li><Link href="/leaderboard">Rankings</Link></li><li><Link href="/rules">Rules</Link></li><li><Link href="/privacy">Privacy</Link></li></ul>
-          </div>
+          <p>Not affiliated with or endorsed by Konami.</p>
+          <ul>{[...social, ["Watch", "/watch"], ["Rankings", "/leaderboard"], ["Get the app", "/app"]].map(([label, url]) => <li key={label} className="wide">{url.startsWith("/") ? <Link href={url}>{label}</Link> : <a href={url} target="_blank" rel="noopener">{label}</a>}</li>)}<li><Link href="/rules">Rules</Link></li><li><Link href="/privacy">Privacy</Link></li></ul>
         </div></footer>
       </body>
     </html>

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { cache } from "react";
 import { getDb, type Tx } from "./db";
 import { fillRules } from "./rules";
@@ -160,6 +160,15 @@ export const getScores = cache(async (): Promise<ScoreCard[]> => {
   // A league has far more matches to come than fit, so results always keep some room.
   const next = sorted.filter((c) => c.match.state !== "done"), past = sorted.filter((c) => c.match.state === "done");
   return [...next.slice(0, Math.max(8, 14 - past.length)), ...past].slice(0, 14);
+});
+
+// The latest flag matches and friendlies with a score. They live in two hidden cups that only grow, so just the newest are read.
+export const getSideResults = cache(async (limit = 5): Promise<ScoreCard[]> => {
+  const db = await getDb();
+  const rows = await db.select({ match: matches, cup: cups }).from(matches).innerJoin(cups, eq(cups.id, matches.cupId))
+    .where(and(inArray(matches.stage, ["flag", "friendly"]), eq(matches.state, "done"), isNotNull(matches.homeScore))).orderBy(desc(matches.id)).limit(limit);
+  const views = await Promise.all(rows.map((r) => viewCup(r.cup, r.match.id)));
+  return views.flatMap((v, i) => { const match = v.matches.find((m) => m.id === rows[i].match.id); return match?.home && match.away ? [{ match, cup: rows[i].match.stage === "flag" ? "The flag" : "Friendly" }] : []; });
 });
 
 // Where this person stands in a cup: waiting, in, or turned down.

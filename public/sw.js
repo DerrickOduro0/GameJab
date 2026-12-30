@@ -1,6 +1,6 @@
 // Keeps the app's own files on the phone and shows a friendly page with no signal.
 // Pages themselves are never stored, so scores are never stale.
-const CACHE = "gamejab-v2";
+const CACHE = "gamejab-v3";
 const OFFLINE = "/offline.html";
 
 self.addEventListener("install", (e) => {

@@ -13,7 +13,7 @@ import { hasNew } from "@/lib/room-data";
 import Link from "next/link";
 import Back from "@/components/Back";
 import Halves from "@/components/Halves";
-import { CupArt } from "@/components/Bits";
+import { CupFace } from "@/components/Bits";
 import OnAir from "@/components/OnAir";
 import { listLive } from "@/lib/streams";
 import { Crest } from "@/components/Crest";
@@ -60,9 +60,9 @@ export default async function CupPage({ params, searchParams }: Props) {
   return (
     <>
       {tab !== "chat" && <LiveRefresh seconds={cup.status === "live" ? 15 : 60} />}
-      <section className="cuphead"><CupArt name={cup.name} done={cup.status === "finished"} /><div className="in headline">
+      <section className="cuphead"><CupFace cup={cup} /><div className="in headline">
         <div><Back href="/cups">Cups</Back><span className={`status ${cup.status}`}>{STATUS[cup.status]}</span><h1>{cup.name}</h1>
-          <p>{champion && cup.status === "finished" ? `Won by ${champion.name}` : `${players.length} of ${cup.capacity} players`}{cup.prize && `, prize: ${cup.prize}`}{cup.sample && ", sample data"}</p></div>
+          {!(open && tab === "info") && <p>{champion && cup.status === "finished" ? `Won by ${champion.name}` : `${players.length} of ${cup.capacity} players`}{cup.prize && `, prize: ${cup.prize}`}{cup.sample && ", sample data"}</p>}</div>
         {inside && open ? <span className="status inside">{entry.status === "approved" ? "You're in" : "Entry sent"}</span> : open && tab !== "info" ? <Link className="btn small" href={`${here}#enter`}>Enter</Link> : !runsCups(me) && <Share title={cup.name} className="btn small ghost" />}{runsCups(me) && <Link className="btn small ghost" href={`/organiser/cups/${cup.id}`}>Manage</Link>}
       </div></section>
       <div className="cuptabs"><Halves links={tabs.map(([k, label]) => [k === tabs[0][0] ? here : `${here}?view=${k}`, label])} on={tab === tabs[0][0] ? here : `${here}?view=${tab}`} dot={tab !== "chat" && (await hasNew(me, "cup", cup.id)) ? `${here}?view=chat` : undefined} /></div>
@@ -75,8 +75,8 @@ export default async function CupPage({ params, searchParams }: Props) {
         {tab === "info" && <div className="hub">
           <div className="lane">
             {open && <div id="enter"><Register view={view} /></div>}
-            <div className="card"><h3>{cup.styleName || "How it works"}</h3>{cup.about && <p>{cup.about}</p>}<p>{explain(cup.format, cup.status === "open" ? cup.capacity : Math.max(2, players.length))}</p>
-              {cup.startsAt && <dl className="facts"><div><dt>Starts</dt><dd>{isOverdue(cup) ? "New date coming soon" : formatWhen(cup.startsAt)}</dd></div></dl>}</div>
+            {!open && <div className="card"><h3>{cup.styleName || "How it works"}</h3>{cup.about && <p>{cup.about}</p>}<p>{explain(cup.format, cup.status === "open" ? cup.capacity : Math.max(2, players.length))}</p>
+              {cup.startsAt && <dl className="facts"><div><dt>Starts</dt><dd>{isOverdue(cup) ? "New date coming soon" : formatWhen(cup.startsAt)}</dd></div></dl>}</div>}
             {cup.rules && <div className="card"><h3>Rules</h3><ul className="rules">{cup.rules.split("\n").filter((x) => x.trim()).map((x, i) => <li key={i}>{x}</li>)}</ul></div>}
           </div>
         </div>}

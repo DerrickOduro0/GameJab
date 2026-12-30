@@ -11,7 +11,7 @@ const MARK: Record<BadgeKey, [string, string]> = {
   champion: ["#f2c14e", "M8 6h8v1h2c0 2.500-1 4-2.600 4.300A4 4 0 0 1 13 13.400V16h2v2H9v-2h2v-2.600a4 4 0 0 1-2.400-2.100C7 11 6 9.500 6 7h2z"],
   friends: ["#ff8fc7", "M9 7a2.300 2.300 0 1 1 0 4.600A2.300 2.300 0 0 1 9 7zM15.500 7.500a2 2 0 1 1 0 4 2 2 0 0 1 0-4zM5 17c0-3 1.800-4.500 4-4.500s4 1.500 4 4.500zM14 17c0-1.800-.4-3-1-4 3.500-1 6 .8 6 4z"],
 };
-const Medal = ({ k }: { k: BadgeKey }) => <svg viewBox="0 0 24 30" aria-hidden><path d="M6 18l-2 11 4.500-2.500L11 30V18zM18 18l2 11-4.500-2.500L13 30V18z" fill={MARK[k][0]} opacity=".55" /><circle cx="12" cy="12" r="11" fill={MARK[k][0]} /><circle cx="12" cy="12" r="9" fill="#1a1430" /><path d={MARK[k][1]} fill={MARK[k][0]} fillRule="evenodd" /></svg>;
+const Medal = ({ k }: { k: BadgeKey }) => <svg viewBox="0 0 24 30" aria-hidden><path d="M6 18l-2 11 4.500-2.500L11 30V18zM18 18l2 11-4.500-2.500L13 30V18z" fill={MARK[k][0]} opacity=".55" /><circle cx="12" cy="12" r="11" fill={MARK[k][0]} /><circle cx="12" cy="12" r="9" fill="#0b0d13" /><path d={MARK[k][1]} fill={MARK[k][0]} fillRule="evenodd" /></svg>;
 
 export default function Badges({ got, mine }: { got: { key: BadgeKey; times: number }[]; mine: boolean }) {
   const left = (Object.keys(BADGES) as BadgeKey[]).filter((k) => !got.some((g) => g.key === k));

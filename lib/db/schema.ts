@@ -77,6 +77,8 @@ export const cups = pgTable("cups", {
   sample: boolean("sample").notNull().default(false),
   hiddenAt: when("hidden_at"), // when the organiser removed it. Its results and title still count
   prizeGivenAt: when("prize_given_at"),
+  pictureId: integer("picture_id").references((): AnyPgColumn => pictures.id, { onDelete: "set null" }), // the organiser's own picture, instead of the drawn trophy
+  pictureFocus: text("picture_focus").notNull().default("center"),
   createdAt: createdAt(),
 }, (t) => [check("cups_capacity", sql`${t.capacity} between 2 and 64`)]);
 

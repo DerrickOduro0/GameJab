@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import {
   addEntry, deleteCup, hideCup, makeDraw, setPrizeGiven, setEntry, setDeadline, setOut, setRoundTime, setSignups, startKnockout, undoDraw, undoKnockout, updateCup,
 } from "@/app/actions/organiser";
+import CupPicture from "@/components/CupPicture";
 import CupForm from "@/components/CupForm";
 import MatchEditor, { listLog, listSaid, needs, wa } from "@/components/MatchEditor";
 import Organiser from "@/components/Organiser";
@@ -128,6 +129,7 @@ export default async function Page({ params, searchParams }: { params: Promise<{
 
       {tab === "settings" && <>
         <CupForm cup={cup} action={updateCup.bind(null, id)} submit="Save changes" />
+        <CupPicture key={cup.pictureId ?? 0} id={id} name={cup.name} pictureId={cup.pictureId} focus={cup.pictureFocus} />
         {owner && cup.status === "finished" && <div className="card"><h3>Remove the cup</h3><p>Takes it off the site, with its chat. The results, the title and the rankings all stay. You can bring it back from the dashboard.</p><ActionButton action={hideCup.bind(null, id, true)} className="btn" confirm="Remove it and keep the results?">Remove cup, keep results</ActionButton></div>}
         {owner && <div className="card danger"><h3>{drawn ? "Start again or delete everything" : "Delete"}</h3><p>{drawn && "Undoing the draw removes every result. "}{drawn ? "Deleting wipes the results too, so the winner loses the title and the rankings change. Use it for test cups." : "Deleting also removes the players and their phone numbers."} None of this can be undone.</p><div className="acts">
           {view.days > 0 && view.rounds > 0 && <ActionButton action={undoKnockout.bind(null, id)} className="btn line" confirm="Remove the knockout and its results?">Undo the knockout</ActionButton>}

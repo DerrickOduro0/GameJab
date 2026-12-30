@@ -7,6 +7,9 @@ import { pushKeys } from "@/lib/push";
 import { getMe } from "@/lib/auth";
 import { getDb } from "@/lib/db";
 import { entries, users } from "@/lib/db/schema";
+import { formatWhen } from "@/lib/format";
+import { explain } from "@/lib/league";
+import { isOverdue } from "@/lib/status";
 import type { CupView } from "@/lib/queries";
 import { ActionButton, ActionForm, Field } from "./ui";
 
@@ -22,14 +25,16 @@ export default async function Register({ view }: { view: CupView }) {
   const [{ taken }] = await db.select({ taken: count() }).from(entries).where(and(eq(entries.cupId, cup.id), ne(entries.status, "declined")));
   const spot = me && !entry ? await myReserve(cup.id, me.id) : null, key = me ? (await pushKeys()).publicKey : "";
   const full = taken >= cup.capacity;
-  const left = Math.max(0, cup.capacity - players.length);
+  const left = Math.max(0, cup.capacity - taken), waiting = Math.max(0, taken - players.length);
   return (
     <div className="card register">
-      <h3>{entry?.status === "approved" ? "You're in" : entry?.status === "pending" ? "Entry sent" : full ? "The cup is full" : `Enter ${cup.name}`}</h3>
+      <h3>{entry?.status === "approved" ? "You're in" : entry?.status === "pending" ? "Entry sent" : full ? "The cup is full" : "Join this cup"}</h3>
+      <dl className="facts">{cup.startsAt && <div><dt>Starts</dt><dd>{isOverdue(cup) ? "New date coming soon" : formatWhen(cup.startsAt)}</dd></div>}{cup.prize && <div><dt>Prize</dt><dd>{cup.prize}</dd></div>}</dl>
+      {(cup.about || !cup.rules) && <p>{cup.about || explain(cup.format, cup.capacity)}</p>}
       <div className="meter" role="img" aria-label={`${players.length} of ${cup.capacity} places confirmed`}>
         {Array.from({ length: cup.capacity }, (_, i) => <i key={i} className={i < players.length ? "on" : undefined} />)}
       </div>
-      <p>{left} of {cup.capacity} places left to confirm</p>
+      {!full && <p>{left === 1 ? "1 place left" : `${left} places left`} of {cup.capacity}{waiting > 0 && `, ${waiting} waiting to be confirmed`}{cup.sample && ". Sample data"}</p>}
       {full && !entry && <p><b>Every place has been taken.</b> {spot ? <>You&apos;re number {spot} on the reserve list. If a place opens for you, we&apos;ll tell you.</> : "Join the reserve list, and the next place that opens is yours."}</p>}
       {spot ? <><AlertNudge username={me!.username} publicKey={key} why="so you know when a place opens" /><ActionButton action={leaveReserves.bind(null, cup.id)} className="btn small line" confirm="Tap to leave the list">Leave the list</ActionButton></> : !me ? <div className="acts"><Link className="btn" href={`/signup?next=/cups/${cup.slug}`}>Create an account to enter</Link><Link className="btn line" href={`/login?next=/cups/${cup.slug}`}>Sign in</Link></div>
         : entry ? <>

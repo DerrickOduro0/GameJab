@@ -1,3 +1,5 @@
+import type { Cup } from "@/lib/db/schema";
+import { picUrl } from "@/lib/pictures";
 import Link from "next/link";
 import type { Topic } from "@/lib/forms";
 import { hash, type Look } from "@/lib/look";
@@ -15,8 +17,10 @@ export function Trophy({ size = 40, tone = "gold" }: { size?: number; tone?: "go
   );
 }
 
-const ART = [["#ff5d47", "#a51f45"], ["#3f7bff", "#3a2a9c"], ["#ffab2e", "#d1432f"], ["#e0489a", "#6a2293"], ["#12a5b8", "#1c4b8f"]];
+const ART = [["#2342ff", "#0a1470"], ["#f2b800", "#8a5a00"], ["#1a9bff", "#0b3fa8"], ["#4a5168", "#0b0d13"], ["#5b7cff", "#101c70"]];
 export const cupColours = (name: string) => ART[hash(name) % ART.length];
+// A cup's own picture, or the drawn trophy when it has none.
+export const CupFace = ({ cup, tile }: { cup: Pick<Cup, "name" | "status" | "pictureId" | "pictureFocus">; tile?: boolean }) => (cup.pictureId ? <img className="art photo" src={picUrl(cup.pictureId, tile)} alt="" style={{ objectPosition: cup.pictureFocus }} /> : <CupArt name={cup.name} done={cup.status === "finished"} tile={tile} />);
 export function CupArt({ name, done, tile = false }: { name: string; done?: boolean; tile?: boolean }) {
   const n = hash(name);
   const [a, b] = ART[n % ART.length];

@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { Banner } from "@/lib/banners";
 import { picUrl } from "@/lib/pictures";
 
-export const Backdrop = ({ banner }: { banner: Banner }) => <img className="backdrop" src={picUrl(banner.pictureId)} alt="" style={{ objectPosition: banner.focus }} />;
+export const Backdrop = ({ banner }: { banner: { pictureId: number; focus: string } }) => <img className="backdrop" src={picUrl(banner.pictureId)} alt="" style={{ objectPosition: banner.focus }} />;
 
 // One of the organiser's own pictures in the home banner. Its words are optional.
 export default function OwnSlide({ banner: b }: { banner: Banner }) {

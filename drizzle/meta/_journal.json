@@ -169,6 +169,13 @@
       "when": 1798642288000,
       "tag": "0023_voice_notes",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798643871469,
+      "tag": "0024_cup_picture",
+      "breakpoints": true
     }
   ]
 }

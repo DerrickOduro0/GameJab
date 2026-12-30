@@ -30,7 +30,7 @@ const trophy = (won: boolean) => uri(`<svg xmlns="http://www.w3.org/2000/svg" wi
 const cut = (text: string, max: number) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
 
 // Our own backdrop: floodlight beams, a pitch corner and the cup's two colours.
-const backdrop = (h: number, [a, b]: string[]) => uri(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${h}" viewBox="0 0 ${W} ${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#1b1038"/><stop offset=".55" stop-color="#2b1457"/><stop offset="1" stop-color="#130b28"/></linearGradient><radialGradient id="a" cx="0" cy="0" r="1"><stop stop-color="${a}" stop-opacity=".8"/><stop offset="1" stop-color="${a}" stop-opacity="0"/></radialGradient><radialGradient id="b" cx="1" cy="1" r="1"><stop stop-color="${b}" stop-opacity=".9"/><stop offset="1" stop-color="${b}" stop-opacity="0"/></radialGradient></defs>
+const backdrop = (h: number, [a, b]: string[]) => uri(`<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${h}" viewBox="0 0 ${W} ${h}"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#050d3a"/><stop offset=".55" stop-color="#0a1a6b"/><stop offset="1" stop-color="#02040f"/></linearGradient><radialGradient id="a" cx="0" cy="0" r="1"><stop stop-color="${a}" stop-opacity=".8"/><stop offset="1" stop-color="${a}" stop-opacity="0"/></radialGradient><radialGradient id="b" cx="1" cy="1" r="1"><stop stop-color="${b}" stop-opacity=".9"/><stop offset="1" stop-color="${b}" stop-opacity="0"/></radialGradient></defs>
 <path d="M0 0h${W}v${h}H0z" fill="url(#g)"/><path d="M0 0h820v700H0z" fill="url(#a)"/><path d="M200 ${h - 760}h880v760H200z" fill="url(#b)"/>
 <g fill="#fff" opacity=".05"><path d="M700 0h110L330 ${h}H190zM900 0h70L560 ${h}h-90z"/></g>
 <g fill="none" stroke="#fff" opacity=".1" stroke-width="5"><path d="M${W} 130H880v300h200M${W} 205h-90v150h90"/><circle cx="0" cy="${h - 90}" r="170"/><circle cx="0" cy="${h - 90}" r="6"/></g>
@@ -45,12 +45,12 @@ async function poster(view: CupView, title: string, sub: string, h: number, body
       <div style={{ display: "flex", flexDirection: "column", alignItems: "center", height: 250, paddingTop: 44 }}>
         <div style={{ display: "flex", fontSize: 38 }}>{cut(view.cup.name, 44)}</div>
         <div style={{ display: "flex", fontSize: title.length > 16 ? 92 : 124, lineHeight: 1, fontWeight: 700, color: GOLD }}>{title.toUpperCase()}</div>
-        {sub && <div style={{ display: "flex", fontSize: 32, color: "#e3dcf3" }}>{sub}</div>}
+        {sub && <div style={{ display: "flex", fontSize: 32, color: "#d5dcf2" }}>{sub}</div>}
       </div>
       {body}
       <div style={{ position: "absolute", left: 0, bottom: 34, width: W, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 32 }}>
-        <div style={{ display: "flex", width: 22, height: 22, borderRadius: 11, background: "#ff5d47" }} /><div style={{ display: "flex", width: 18, height: 18, borderRadius: 9, background: "#ffd60a", marginLeft: -7, marginRight: 12 }} />
-        <div style={{ display: "flex", fontWeight: 700, marginRight: 18 }}>GameJab</div><div style={{ display: "flex", color: "#d8cfec" }}>{host}</div>
+        <div style={{ display: "flex", width: 22, height: 22, borderRadius: 11, background: "#4d6bff" }} /><div style={{ display: "flex", width: 18, height: 18, borderRadius: 9, background: "#ffd60a", marginLeft: -7, marginRight: 12 }} />
+        <div style={{ display: "flex", fontWeight: 700, marginRight: 18 }}>GameJab</div><div style={{ display: "flex", color: "#c3cbe6" }}>{host}</div>
       </div>
     </div>,
     { width: W, height: h, fonts: [{ name: "Barlow", data: semi, weight: 600 }, { name: "Barlow", data: bold, weight: 700 }], headers: { "Cache-Control": "public, max-age=30, s-maxage=60" } });
@@ -62,10 +62,10 @@ export function bracketPoster(view: CupView, host: string) {
   const mid = 210, gap = 26, edge = 34, w = cols ? Math.min(170, (W - edge * 2 - mid - gap * 2 * cols) / (cols * 2)) : 0;
   // Boxes shrink as the bracket grows. The picture gets taller only past 32 players.
   const box = Math.max(112, Math.min(214, (most > 4 ? 1000 : 960) / Math.max(1, most) - 26)), area = Math.max(960, most * (box + 14)), h = 250 + area + 140;
-  const lit = "#ffd60a", dim = "#cfc3ee", gold = (m: MatchView) => !!champion && m.winnerId === final.winnerId;
+  const lit = "#ffd60a", dim = "#b9c6ff", gold = (m: MatchView) => !!champion && m.winnerId === final.winnerId;
   const line = (key: string, x: number, y: number, width: number, height: number, on: boolean) => <div key={key} style={{ position: "absolute", left: x, top: y, width: Math.max(3, width), height: Math.max(3, height), display: "flex", background: on ? lit : dim }} />;
   const tile = (m: MatchView, x: number, y: number, width: number, height: number) => (
-    <div key={m.id} style={{ position: "absolute", left: x, top: y, width, height, display: "flex", flexDirection: "column", borderRadius: 14, background: "#0b0718", border: "2px solid #ffffff38" }}>
+    <div key={m.id} style={{ position: "absolute", left: x, top: y, width, height, display: "flex", flexDirection: "column", borderRadius: 14, background: "#000000", border: "2px solid #ffffff38" }}>
       {(["home", "away"] as const).map((s, i) => {
         const p = m[s], id = s === "home" ? m.homeId : m.awayId, score = s === "home" ? m.homeScore : m.awayScore, small = height < 130;
         return (
@@ -111,7 +111,7 @@ const cell = (text: ReactNode, width: number, bold = false) => <div style={{ dis
 function TableCard({ t, i, wide }: { t: TableView; i: number; wide: boolean }) {
   const n = wide ? 84 : 58;
   return (
-    <div style={{ display: "flex", flexDirection: "column", width: wide ? 1000 : 488, marginBottom: 26, borderRadius: 18, overflow: "hidden", background: "#0b0718" }}>
+    <div style={{ display: "flex", flexDirection: "column", width: wide ? 1000 : 488, marginBottom: 26, borderRadius: 18, overflow: "hidden", background: "#000000" }}>
       <div style={{ display: "flex", alignItems: "center", height: 50, paddingLeft: 20, paddingRight: 8, background: wide ? GOLD : groupColour(i), color: INK, fontSize: 28, fontWeight: 700 }}><div style={{ display: "flex", flex: 1 }}>{wide ? "PLAYER" : t.name.toUpperCase()}</div>{cell("P", n)}{wide && cell("W", n)}{wide && cell("D", n)}{wide && cell("L", n)}{cell("GD", n)}{cell("PTS", n)}</div>
       {t.rows.map((r, j) => (
         <div key={r.id} style={{ display: "flex", alignItems: "center", height: 56, paddingLeft: 14, paddingRight: 8, fontSize: 28, borderTop: j ? "1px solid #ffffff1f" : "none" }}>
@@ -143,8 +143,8 @@ export function fixturesPoster(view: CupView, name: string, list: MatchView[], c
       return (
         <div key={m.id} style={{ display: "flex", flexDirection: "column", alignItems: "center", width, height: step }}>
           <div style={{ display: "flex", alignItems: "center", height: 32, paddingLeft: 26, paddingRight: 26, borderTopLeftRadius: 12, borderTopRightRadius: 12, background: text === "Full time" ? "transparent" : tint, color: INK, fontSize: 24, fontWeight: 700 }}>{text === "Full time" ? "" : text}</div>
-          <div style={{ display: "flex", alignItems: "center", width, height: high, background: "#f6f3fb", borderRadius: 10, overflow: "hidden" }}>
-            {side(m, "home", tint)}<div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: two ? 74 : 118, height: high, background: "#2b1457", fontSize: two ? 30 : 44, fontWeight: 700, color: "#fff", transform: "skewX(-8deg)" }}>{m.homeScore !== null ? `${m.homeScore}–${m.awayScore}` : "VS"}</div>{side(m, "away", tint)}
+          <div style={{ display: "flex", alignItems: "center", width, height: high, background: "#f7f8fa", borderRadius: 10, overflow: "hidden" }}>
+            {side(m, "home", tint)}<div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: two ? 74 : 118, height: high, background: "#0a1a6b", fontSize: two ? 30 : 44, fontWeight: 700, color: "#fff", transform: "skewX(-8deg)" }}>{m.homeScore !== null ? `${m.homeScore}–${m.awayScore}` : "VS"}</div>{side(m, "away", tint)}
           </div>
         </div>
       );
@@ -164,7 +164,7 @@ export function resultPoster(view: CupView, m: MatchView, host: string) {
     <div style={{ display: "flex", flexDirection: "column", alignItems: "center", width: W, height: 960 }}>
       {final && <img src={trophy(true)} width={210} height={210} alt="" />}
       <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: W, marginTop: final ? 30 : 130 }}>{side("home")}<div style={{ display: "flex", justifyContent: "center", width: 260, fontSize: m.homeScore! + m.awayScore! > 18 ? 110 : 150, fontWeight: 700, lineHeight: 1 }}>{`${m.homeScore}–${m.awayScore}`}</div>{side("away")}</div>
-      <div style={{ display: "flex", marginTop: 60, fontSize: 40, color: "#e3dcf3" }}>{line}</div>
+      <div style={{ display: "flex", marginTop: 60, fontSize: 40, color: "#d5dcf2" }}>{line}</div>
       {!plain && <div style={{ display: "flex", marginTop: 26, padding: "10px 34px", borderRadius: 30, background: GOLD, color: INK, fontSize: 34, fontWeight: 700 }}>{m.label}</div>}
     </div>, host);
 }

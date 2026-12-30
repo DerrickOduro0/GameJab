@@ -41,7 +41,9 @@ export default async function Page() {
           </div>
         </div> : <div className="holder"><div className="held"><FlagArt size={70} /></div><div><h2>Nobody holds the flag yet</h2><p>Soon one player will be given it. Beat them and it&apos;s yours.</p>{runsCups(me) && <Link className="btn" href="/organiser/flag">Give it to someone</Link>}</div></div>}
 
-        <div className="hub">
+        {holder && <div className="card queue"><h3>In line{line.length > 0 && ` (${line.length})`}</h3>{line.length ? <ol className="players">{line.map((p, i) => <li key={p.entryId} className="team"><b>{i + 1}</b><Crest name={p.name} look={p.look} size={22} /><Name p={p} /></li>)}</ol> : <p>{bout ? "Nobody is waiting, so you'd play next." : "Nobody is waiting, so your turn would come straight away."}</p>}</div>}
+
+        <div className={longest && most ? "hub" : undefined}>
           <div className="lane">
             {past.length > 0 && <div><h2>Who has held it</h2><ol className="reigns">{past.map((r) => <li key={r.id}>
               <Crest name={r.name} look={r.look} size={20} /><span><b><Name p={r} /></b><small>{r.how}, {formatDay(r.from)}</small></span><span><b>{heldFor(r.from, r.to ?? undefined)}</b><small>{r.to ? (r.defences ? defended(r.defences) : "No defences") : "Holding now"}</small></span></li>)}</ol></div>}
@@ -52,10 +54,9 @@ export default async function Page() {
               <li>If only one of you says they&apos;re ready and the other never plays, the ready player wins.</li>
               <li>{rules.flagWait ? `If you lose, you wait ${hours(rules.flagWait)} before challenging that player again. We tell you when the wait is over.` : "If you lose, you can join the line again straight away."}</li></ol></details>
           </div>
-          <aside>
-            {holder && <div className="card"><h3>In line</h3>{line.length ? <ol className="players">{line.map((p) => <li key={p.entryId} className="team"><Crest name={p.name} look={p.look} size={22} /><Name p={p} /></li>)}</ol> : <p>Nobody is waiting, so your turn would come first.</p>}</div>}
-            {longest && most && <div className="card"><h3>Records</h3><dl className="records"><div><dt>Longest hold</dt><dd>{longest.name}, {heldFor(longest.from, longest.to ?? undefined)}</dd></div>{most.defences > 0 && <div><dt>Most defences</dt><dd>{most.name}, {most.defences}</dd></div>}</dl></div>}
-          </aside>
+          {longest && most && <aside>
+            <div className="card"><h3>Records</h3><dl className="records"><div><dt>Longest hold</dt><dd>{longest.name}, {heldFor(longest.from, longest.to ?? undefined)}</dd></div>{most.defences > 0 && <div><dt>Most defences</dt><dd>{most.name}, {most.defences}</dd></div>}</dl></div>
+          </aside>}
         </div>
       </div></section>
     </>

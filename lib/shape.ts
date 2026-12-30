@@ -17,5 +17,5 @@ export function bracketShape(view: CupView) {
   return { rounds, final, champion, sides: { left: side(false), right: side(true) } };
 }
 
-export const GROUP_COLOURS = ["#ff9640", "#ff5f9e", "#ff6f61", "#3fd0d8", "#6aa5ff", "#b998ff", "#ffd60a", "#8fdcff"];
+export const GROUP_COLOURS = ["#ff9640", "#ff5f9e", "#ff6f61", "#3fd0d8", "#6aa5ff", "#7f9bff", "#ffd60a", "#8fdcff"];
 export const groupColour = (i: number) => GROUP_COLOURS[i % GROUP_COLOURS.length];

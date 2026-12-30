@@ -5,7 +5,7 @@ import { z } from "zod";
 import { requireCupStaff } from "@/lib/auth";
 import { FOCUS, GOES, PLACES, SLIDES } from "@/lib/banner";
 import { getDb } from "@/lib/db";
-import { banners } from "@/lib/db/schema";
+import { banners, cups } from "@/lib/db/schema";
 import { done, fail, fields, firstError, type FormState } from "@/lib/forms";
 import { keepPictures } from "@/lib/picture-store";
 
@@ -54,4 +54,25 @@ export async function deleteBanner(id: number): Promise<FormState> {
   await (await getDb()).delete(banners).where(eq(banners.id, id));
   refresh();
   return done("Removed.");
+}
+
+export async function setCupPicture(cupId: number, _: FormState, data: FormData): Promise<FormState> {
+  const me = await requireCupStaff();
+  const focus = FOCUS.find(([v]) => v === data.get("focus"))?.[0] ?? "center";
+  const db = await getDb(), [cup] = await db.select({ pictureId: cups.pictureId }).from(cups).where(eq(cups.id, cupId));
+  if (!cup) return fail("That cup is gone.");
+  const kept = await keepPictures(me, data, 1);
+  if ("problem" in kept) return fail(kept.problem);
+  const pictureId = kept.ids[0] ?? cup.pictureId;
+  if (!pictureId) return fail("Choose a picture first.");
+  await db.update(cups).set({ pictureId, pictureFocus: focus }).where(eq(cups.id, cupId));
+  refresh();
+  return done("Saved.");
+}
+
+export async function clearCupPicture(cupId: number): Promise<FormState> {
+  await requireCupStaff();
+  await (await getDb()).update(cups).set({ pictureId: null }).where(eq(cups.id, cupId));
+  refresh();
+  return done("The trophy is back.");
 }

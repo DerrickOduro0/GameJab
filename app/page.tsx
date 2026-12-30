@@ -9,6 +9,7 @@ import { Countdown, LiveRefresh } from "@/components/Live";
 import { MatchRow } from "@/components/Match";
 import PostCard from "@/components/PostCard";
 import OwnSlide, { Backdrop } from "@/components/OwnSlide";
+import { InstallStrip } from "@/components/Install";
 import Slider from "@/components/Slider";
 import Stadium from "@/components/Stadium";
 import { TopPlayers } from "@/components/Table";
@@ -25,7 +26,7 @@ import { listPosts } from "@/lib/community";
 import { defended, getBout, getHolder, heldFor } from "@/lib/flag";
 import { explain } from "@/lib/league";
 import { nextSteps } from "@/lib/next";
-import { getFeaturedCup, getLeaderboard, getScores, listCups } from "@/lib/queries";
+import { getFeaturedCup, getLeaderboard, getSideResults, getScores, listCups, type ScoreCard } from "@/lib/queries";
 import { listLive } from "@/lib/streams";
 
 const HOW = [
@@ -38,10 +39,13 @@ const HOW = [
 const Head = ({ title, href, all }: { title: string; href: string; all: string }) => <div className="ends"><h2>{title}</h2><Link href={href}>{all}</Link></div>;
 const ORDER = { live: 0, open: 1, closed: 2, finished: 3, draft: 4 };
 
+// When a match was played, as near as we know: its time, or its deadline if that has passed.
+const playedAt = ({ match: m }: ScoreCard) => Math.min(Date.now(), (m.playAt ?? m.dueAt)?.getTime() ?? 0);
+
 // Each thing appears once: the main cup and the flag slide by in the banner at the top, then short lines for what is on right now, competitions, matches and talk. Videos are only on Watch.
 export default async function Home() {
-  const [me, holder, bout, view, scores, cups, board, talk, live, pics] = await Promise.all([
-    getMe(), getHolder(), getBout(), getFeaturedCup(), getScores(), listCups(), getLeaderboard(), listPosts({ limit: 2 }), listLive(), listBanners(),
+  const [me, holder, bout, view, scores, cups, board, talk, live, pics, side] = await Promise.all([
+    getMe(), getHolder(), getBout(), getFeaturedCup(), getScores(), listCups(), getLeaderboard(), listPosts({ limit: 2 }), listLive(), listBanners(), getSideResults(),
   ]);
   const free = await freeNow(me);
   const steps = (me ? await nextSteps(me) : []).filter((s) => s.urgent || s.href !== `/matches/${bout?.match.id}`); // the panel already has the flag match
@@ -61,7 +65,7 @@ export default async function Home() {
   const list = cups.filter((c) => c.cup.id !== main).sort((a, b) => ORDER[a.cup.status] - ORDER[b.cup.status]);
   const shown = (list.some((c) => c.cup.status !== "finished") ? list.filter((c) => c.cup.status !== "finished") : list).slice(0, 3);
   const games = scores.filter((s) => s.match.id !== top);
-  const next = games.filter((s) => s.match.state !== "done").slice(0, 3), past = games.filter((s) => s.match.state === "done").slice(0, 6 - next.length);
+  const next = games.filter((s) => s.match.state !== "done").slice(0, 3), past = [...games.filter((s) => s.match.state === "done"), ...side].sort((a, b) => playedAt(b) - playedAt(a)).slice(0, 5);
   const talking = <section className="band"><div className="in lane">
         <Head title="From the community" href="/community/posts" all="All posts" />
         <ChatPeek />
@@ -73,7 +77,7 @@ export default async function Home() {
       <Todo steps={steps} />
       <Slider>
         {own("first")}
-        {cup && <div key="cup" className="bill">{behind("cup") ?? <Stadium />}<div className="in">
+        {cup && <div key="cup" className="bill">{cup.pictureId ? <Backdrop banner={{ pictureId: cup.pictureId, focus: cup.pictureFocus }} /> : behind("cup") ?? <Stadium />}<div className="in">
           {joining ? <div>
             <h1>{cup.name}</h1>
             <p>{cup.about || explain(cup.format, cup.capacity)}{cup.prize && ` Prize: ${cup.prize}.`}</p>
@@ -108,6 +112,7 @@ export default async function Home() {
       </Slider>
 
       <section className="band"><div className="in strips">
+        <InstallStrip />
         {live[0] && <Link className="card strip" href="/watch"><em className="onnow" /><span><b>{live.length > 1 ? `${live.length} live now` : "Live now"}</b><small>{live.length > 1 ? live.map((l) => l.username ?? l.title).slice(0, 3).join(", ") : `${live[0].title}, by ${live[0].by}`}</small></span><i>Watch</i></Link>}
         <Link className="card strip" href="/friendlies">{free.list.length ? <Avatar name={free.list[0].username} look={free.list[0].look} size={34} /> : <svg viewBox="0 0 24 24" aria-hidden><path d="M7 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM17 4a3 3 0 1 1 0 6 3 3 0 0 1 0-6zM2 20v-4a4 4 0 0 1 4-4h2a4 4 0 0 1 3 1.400V20zM13 20v-6.600A4 4 0 0 1 16 12h2a4 4 0 0 1 4 4v4z" /></svg>}
           <span><b>{free.list.length > 1 ? `${free.list.length} players are free to play` : free.list.length ? `${free.list[0].username} is free to play` : "Want a game now?"}</b><small>{free.until ? `You're on the list until ${formatTime(free.until)}` : free.list.length ? "Challenge them to a friendly" : "Tell everyone you're free"}</small></span><i>{free.list.length ? "Challenge" : "Friendlies"}</i></Link>
