@@ -4,7 +4,7 @@ import { Avatar } from "@/components/Avatar";
 import { Crest } from "@/components/Crest";
 import { FlagArt } from "@/components/Flag";
 import { FlagActions, FollowFlag } from "@/components/FlagActions";
-import Halves, { CUPS } from "@/components/Halves";
+import { PlayTabs } from "@/components/Halves";
 import { LiveRefresh } from "@/components/Live";
 import { whenText } from "@/components/Match";
 import { getMe, runsCups } from "@/lib/auth";
@@ -27,9 +27,9 @@ export default async function Page() {
   return (
     <>
       <LiveRefresh seconds={30} />
+      <PlayTabs on="/flag" />
       <section className="band page"><div className="in">
-        <h1>The flag</h1>
-        <Halves links={CUPS} on="/flag" />
+        <h1 className="sr">The flag</h1>
         {holder ? <div className="holder">
           <div className="held"><Avatar name={holder.username ?? holder.name} look={holder.look} size={76} /><FlagArt size={50} /></div>
           <div>

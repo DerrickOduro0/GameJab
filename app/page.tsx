@@ -26,7 +26,8 @@ import { listPosts } from "@/lib/community";
 import { defended, getBout, getHolder, heldFor } from "@/lib/flag";
 import { explain } from "@/lib/league";
 import { nextSteps } from "@/lib/next";
-import { getFeaturedCup, getLeaderboard, getSideResults, getScores, listCups, type ScoreCard } from "@/lib/queries";
+import { getFeaturedCup, getSideResults, getScores, listCups, type ScoreCard } from "@/lib/queries";
+import { getRanking } from "@/lib/ranking";
 import { listLive } from "@/lib/streams";
 
 const HOW = [
@@ -45,7 +46,7 @@ const playedAt = ({ match: m }: ScoreCard) => Math.min(Date.now(), (m.playAt ?? 
 // Each thing appears once: the main cup and the flag slide by in the banner at the top, then short lines for what is on right now, competitions, matches and talk. Videos are only on Watch.
 export default async function Home() {
   const [me, holder, bout, view, scores, cups, board, talk, live, pics, side] = await Promise.all([
-    getMe(), getHolder(), getBout(), getFeaturedCup(), getScores(), listCups(), getLeaderboard(), listPosts({ limit: 2 }), listLive(), listBanners(), getSideResults(),
+    getMe(), getHolder(), getBout(), getFeaturedCup(), getScores(), listCups(), getRanking(), listPosts({ limit: 2 }), listLive(), listBanners(), getSideResults(),
   ]);
   const free = await freeNow(me);
   const steps = (me ? await nextSteps(me) : []).filter((s) => s.urgent || s.href !== `/matches/${bout?.match.id}`); // the panel already has the flag match

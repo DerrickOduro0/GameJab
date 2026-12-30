@@ -4,7 +4,7 @@ import { answerFriendly, cancelFriendly } from "@/app/actions/friendlies";
 import { Avatar } from "@/components/Avatar";
 import { Ago } from "@/components/Bits";
 import FreeNow from "@/components/FreeNow";
-import Halves, { CUPS } from "@/components/Halves";
+import { PlayTabs } from "@/components/Halves";
 import { LiveRefresh } from "@/components/Live";
 import { ActionButton } from "@/components/ui";
 import { lastDay } from "@/lib/days";
@@ -21,8 +21,9 @@ export default async function Page() {
   const none = mine && !mine.asked.length && !mine.sent.length && !mine.games.length && !mine.past.length;
   return (
     <><LiveRefresh seconds={30} />
-    <section className="band page"><div className="in slim">
-      <h1>Friendlies</h1><Halves links={CUPS} on="/friendlies" />
+    <PlayTabs on="/friendlies" />
+      <section className="band page"><div className="in slim">
+        <h1 className="sr">Friendlies</h1>
       <FreeNow />
       {!mine && <div className="card"><h3>Challenge anyone</h3><p>Open a player&apos;s profile and tap Challenge. You need an account first.</p><Link className="btn" href="/login?next=/friendlies">Sign in</Link></div>}
       {none && <div className="card"><h3>No friendlies yet</h3><p>Challenge someone from the list above, or from their profile. If they accept, you get a match page with its own chat.</p><div className="acts"><Link className="btn" href="/community">Find someone in the chat</Link><Link className="btn line" href="/leaderboard">See the rankings</Link></div></div>}
@@ -32,7 +33,7 @@ export default async function Page() {
         {mine.sent.length > 0 && <div><h2>You asked</h2><ul className="duels">{mine.sent.map((c) => <li key={c.challenge}><Who p={c}>No answer yet. <Ago date={c.at} /></Who><ActionButton className="btn small line" action={cancelFriendly.bind(null, c.challenge)} confirm="Tap to take it back">Take back</ActionButton></li>)}</ul></div>}
         {mine.past.length > 0 && <div><h2>Played</h2><ul className="duels">{mine.past.map((g) => <li key={g.id}><Who p={g.rival}>{g.how ? { W: "You won", D: "A draw", L: "You lost" }[g.how] : "Not played"}</Who><Link className="res" href={`/matches/${g.id}`} aria-label="See the match">{g.score ?? "–"}</Link></li>)}</ul></div>}
       </div>}
-      <details className="card fold"><summary>How friendlies work</summary><ol className="how plain"><li>Challenge someone from their profile. They have {RULES.answerDays.say(rules.answerDays)} to accept.</li><li>Once they do, you have {RULES.playDays.say(rules.playDays)} to play. Agree a time in the match chat.</li><li>One of you reports the score and the other confirms it. No screenshot needed.</li><li>Friendlies show on your profile, but don&apos;t change the rankings.</li></ol></details>
+      <details className="card fold"><summary>How friendlies work</summary><ol className="how plain"><li>Challenge someone from their profile. They have {RULES.answerDays.say(rules.answerDays)} to accept.</li><li>Once they do, you have {RULES.playDays.say(rules.playDays)} to play. Agree a time in the match chat.</li><li>One of you reports the score and the other confirms it. No screenshot needed.</li><li>A win gives you 1 point in the rankings, for up to 3 wins against the same player.</li></ol></details>
     </div></section></>
   );
 }

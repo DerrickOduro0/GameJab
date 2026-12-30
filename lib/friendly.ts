@@ -12,7 +12,7 @@ import { defaultLook, type Look } from "./look";
 import { notify } from "./notify";
 import { rulesFrom } from "./queries";
 
-// Friendlies: one player asks another, and if they accept there's a match to play. They never touch the rankings.
+// Friendlies: one player asks another, and if they accept there's a match to play. A win is worth a point in the rankings.
 // Their matches live under one hidden cup, like the flag's, so they get the same match page, chat and score reports.
 const MAX_OPEN = 5, DAY = 86_400_000;
 

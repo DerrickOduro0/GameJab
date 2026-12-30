@@ -38,7 +38,7 @@ export default async function ScorePanel({ m }: { m: MatchView }) {
         <ActionForm action={action} submit="Yes, that's the score"><input type="hidden" name="home" value={theirs.home!} /><input type="hidden" name="away" value={theirs.away!} /><input type="hidden" name="homePens" value={theirs.homePens ?? ""} /><input type="hidden" name="awayPens" value={theirs.awayPens ?? ""} /></ActionForm>
       </>}
       {mine && <p>{!theirs ? `Waiting for ${rival} to agree.` : sameScore(mine, theirs) ? "" : `${rival} says ${sayScore(theirs)}. ${friendly ? "Agree on one, or it won't count." : "The organiser will decide."}`}</p>}
-      {!mine && !theirs && <p>{m.stage === "flag" && "A draw keeps the flag where it is. "}{friendly && "A friendly doesn't change the rankings. "}It counts once {rival} agrees. Streaming it? <Link href={`/watch/live?match=${m.id}`}>Add your stream</Link></p>}
+      {!mine && !theirs && <p>{m.stage === "flag" && "A draw keeps the flag where it is. "}It counts once {rival} agrees. Streaming it? <Link href={`/watch/live?match=${m.id}`}>Add your stream</Link></p>}
       <div className="opens">
       <details className={theirs || mine ? undefined : "main"} open={!mine && !theirs && !m.dueAt}><summary>{mine ? "Change what I reported" : theirs ? "That's not right" : "Enter the score"}</summary>
         <ActionForm key={JSON.stringify(mine ?? null)} action={action} submit="Send the score" className="result">

@@ -91,51 +91,6 @@ export const getFeaturedCup = cache(async () => {
 export const listVideos = cache(async (limit = 60) =>
   (await getDb()).select().from(videos).orderBy(desc(videos.createdAt), desc(videos.id)).limit(limit));
 
-export type Standing = { name: string; username: string | null; look: Look | null; cups: number; titles: number; played: number; won: number; drawn: number; lost: number; scored: number; conceded: number };
-
-export const getLeaderboard = cache(async (): Promise<{ sample: boolean; table: Standing[] }> => {
-  const db = await getDb();
-  const shown = await db.select({ id: cups.id, status: cups.status, sample: cups.sample, championId: cups.championId }).from(cups).where(and(inArray(cups.status, ["live", "finished"]), realCup));
-  const real = shown.filter((c) => !c.sample);
-  const used = real.length ? real : shown;
-  if (!used.length) return { sample: false, table: [] };
-  const ids = used.map((c) => c.id);
-  const [people, games] = await Promise.all([
-    db.select({ id: entries.id, userId: entries.userId, nameKey: entries.nameKey, username: users.username, look: users.look, name: entries.name, cupId: entries.cupId })
-      .from(entries).leftJoin(users, eq(users.id, entries.userId))
-      .where(and(inArray(entries.cupId, ids), eq(entries.status, "approved"))).orderBy(asc(entries.id)),
-    db.select().from(matches).where(inArray(matches.cupId, ids)).orderBy(asc(matches.round)),
-  ]);
-  const table = new Map<string, Standing>();
-  const byEntry = new Map<number, Standing>();
-  for (const p of people) {
-    const key = p.userId ? `user ${p.userId}` : `name ${p.nameKey}`;
-    const s = table.get(key) ?? { name: p.name, username: p.username, look: lookFor(p.username, p.look), cups: 0, titles: 0, played: 0, won: 0, drawn: 0, lost: 0, scored: 0, conceded: 0 };
-    s.name = p.name; // the newest name they played under
-    s.cups++;
-    table.set(key, s);
-    byEntry.set(p.id, s);
-  }
-  for (const m of games) {
-    const home = byEntry.get(m.homeId ?? 0);
-    const away = byEntry.get(m.awayId ?? 0);
-    if (m.state !== "done" || !home || !away) continue; // a bye is not a match played
-    home.played++; away.played++;
-    if (m.homeScore === null && m.winnerId === null) { home.lost++; away.lost++; } // neither turned up
-    else if (m.winnerId === null) { home.drawn++; away.drawn++; }
-    else { const [w, l] = m.winnerId === m.homeId ? [home, away] : [away, home]; w.won++; l.lost++; }
-    home.scored += m.homeScore ?? 0; home.conceded += m.awayScore ?? 0;
-    away.scored += m.awayScore ?? 0; away.conceded += m.homeScore ?? 0;
-  }
-  for (const c of used.filter((x) => x.status === "finished")) {
-    const winner = byEntry.get(c.championId ?? 0);
-    if (winner) winner.titles++;
-  }
-  const rows = [...table.values()].filter((s) => s.played > 0).sort((a, b) =>
-    b.titles - a.titles || b.won - a.won || (b.scored - b.conceded) - (a.scored - a.conceded) || b.scored - a.scored || a.name.localeCompare(b.name));
-  return { sample: !real.length, table: rows };
-});
-
 export const getMatch = cache(async (id: number) => {
   const db = await getDb();
   const [row] = await db.select({ cup: cups }).from(matches).innerJoin(cups, eq(cups.id, matches.cupId)).where(eq(matches.id, id));
