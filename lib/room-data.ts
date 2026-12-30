@@ -3,7 +3,7 @@ import { and, desc, eq, gt, inArray, isNull, lt, ne, notInArray, sql } from "dri
 import type { Me } from "./auth";
 import { blockedBy, reacted } from "./community";
 import { getDb, type Tx } from "./db";
-import { comments, cups, matches, notifications, pictures, posts, reads, rooms, users } from "./db/schema";
+import { comments, cups, matches, notifications, pictures, polls, pollVotes, posts, reads, rooms, users } from "./db/schema";
 import { getHolder } from "./flag";
 import type { Person, Room, RoomData } from "./rooms";
 import { isSticker, STICKERS } from "./stickers";
@@ -42,21 +42,28 @@ export async function readRoom(kind: "lobby" | "cup" | "match", id: number, room
   const db = await getDb();
   const v = await versionOf(room); // read first, so a message that lands in between is fetched next time
   const [hidden, holder] = await Promise.all([blockedBy(), getHolder()]);
-  const rows = await db.select({ id: comments.id, by: comments.authorId, at: comments.createdAt, text: comments.body, sticker: comments.sticker, parentId: comments.parentId, name: users.username, role: users.role, look: users.look, reactions: reacted("comment_id", comments.id, me?.id ?? 0) })
+  const rows = await db.select({ id: comments.id, by: comments.authorId, at: comments.createdAt, text: comments.body, sticker: comments.sticker, editedAt: comments.editedAt, parentId: comments.parentId, name: users.username, role: users.role, look: users.look, reactions: reacted("comment_id", comments.id, me?.id ?? 0) })
     .from(comments).leftJoin(users, eq(users.id, comments.authorId))
     .where(and(inRoom(kind, id), isNull(comments.removedAt), before ? lt(comments.id, before) : undefined, hidden.length ? sql`(${comments.authorId} is null or ${notInArray(comments.authorId, hidden)})` : undefined))
     .orderBy(desc(comments.id)).limit(PAGE + 1);
   const list = rows.slice(0, PAGE).reverse();
   const pics = new Map(list.length ? (await db.select({ id: pictures.id, w: pictures.w, h: pictures.h, type: pictures.type, commentId: pictures.commentId }).from(pictures).where(inArray(pictures.commentId, list.map((r) => r.id)))).map((p) => [p.commentId, { id: p.id, w: p.w, h: p.h, moves: p.type === "image/gif" }]) : []);
+  const asked = list.length ? await db.select().from(polls).where(inArray(polls.commentId, list.map((r) => r.id))) : [];
+  const said = asked.length ? await db.select().from(pollVotes).where(inArray(pollVotes.commentId, asked.map((a) => a.commentId))) : [];
+  const poll = (id: number) => {
+    const p = asked.find((a) => a.commentId === id), votes = said.filter((x) => x.commentId === id);
+    return p ? { options: p.options.map((text, i) => ({ text, n: votes.filter((x) => x.choice === i).length })), mine: votes.find((x) => x.userId === me?.id)?.choice ?? null } : null;
+  };
+  const [pin] = await db.select({ id: comments.id, body: comments.body, sticker: comments.sticker, authorId: comments.authorId, by: users.username }).from(rooms).innerJoin(comments, and(eq(comments.id, rooms.pinnedId), isNull(comments.removedAt))).leftJoin(users, eq(users.id, comments.authorId)).where(eq(rooms.room, room));
   const parents = list.flatMap((r) => r.parentId ?? []);
   const quoted = parents.length ? await db.select({ id: comments.id, body: comments.body, sticker: comments.sticker, removedAt: comments.removedAt, authorId: comments.authorId, name: users.username }).from(comments).leftJoin(users, eq(users.id, comments.authorId)).where(inArray(comments.id, parents)) : [];
   const people: Record<number, Person> = {};
   for (const r of list) if (r.by && r.name) people[r.by] = { name: r.name, role: r.role!, look: r.look, flag: holder?.username === r.name };
   return {
-    v, people, more: rows.length > PAGE,
+    v, people, pinned: pin && !hidden.includes(pin.authorId ?? 0) ? { id: pin.id, by: pin.by, text: inShort(pin, 140) } : null, more: rows.length > PAGE,
     msgs: list.map((r) => {
       const q = quoted.find((x) => x.id === r.parentId), gone = !q || q.removedAt !== null || hidden.includes(q.authorId ?? 0);
-      return { id: r.id, by: r.by, at: r.at.toISOString(), text: r.text, sticker: r.sticker, pic: pics.get(r.id) ?? null, reactions: r.reactions, quote: r.parentId ? { id: r.parentId, by: gone ? null : q.name, text: gone ? "Message not available" : inShort(q) } : null };
+      return { id: r.id, by: r.by, at: r.at.toISOString(), text: r.text, sticker: r.sticker, pic: pics.get(r.id) ?? null, poll: poll(r.id), edited: r.editedAt !== null, reactions: r.reactions, quote: r.parentId ? { id: r.parentId, by: gone ? null : q.name, text: gone ? "Message not available" : inShort(q) } : null };
     }),
   };
 }

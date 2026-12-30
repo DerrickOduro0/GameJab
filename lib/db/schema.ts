@@ -257,6 +257,7 @@ export const comments = pgTable("comments", {
   body: text("body").notNull(),
   sticker: text("sticker"), // a key from lib/stickers.ts, sent instead of words
   score: integer("score").notNull().default(0),
+  editedAt: when("edited_at"),
   removedAt: when("removed_at"),
   createdAt: createdAt(),
 }, (t) => [
@@ -285,7 +286,18 @@ export const pictures = pgTable("pictures", {
 }, (t) => [index("pictures_comment").on(t.commentId), index("pictures_post").on(t.postId)]);
 
 // Goes up whenever anything in a chat changes, so an open chat can ask "anything new?" cheaply.
-export const rooms = pgTable("rooms", { room: text("room").primaryKey(), version: integer("version").notNull().default(1) });
+export const rooms = pgTable("rooms", { room: text("room").primaryKey(), version: integer("version").notNull().default(1), pinnedId: integer("pinned_id").references((): AnyPgColumn => comments.id, { onDelete: "set null" }) });
+
+// A chat message that asks something. The question is the message itself.
+export const polls = pgTable("polls", {
+  commentId: integer("comment_id").primaryKey().references(() => comments.id, { onDelete: "cascade" }),
+  options: jsonb("options").$type<string[]>().notNull(),
+});
+export const pollVotes = pgTable("poll_votes", {
+  commentId: integer("comment_id").notNull().references(() => polls.commentId, { onDelete: "cascade" }),
+  userId: integer("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  choice: integer("choice").notNull(),
+}, (t) => [primaryKey({ columns: [t.commentId, t.userId] })]);
 
 // How far each person has read. "posts" is the list of posts.
 export const reads = pgTable("reads", {

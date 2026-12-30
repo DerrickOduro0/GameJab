@@ -1,16 +1,16 @@
 "use server";
 import { and, eq, gt, inArray, isNull, lt, ne, or } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
-import { getMe, isStaff, overLimit, requireUser, type Me } from "@/lib/auth";
+import { getMe, isStaff, overLimit, requireStaff, requireUser, type Me } from "@/lib/auth";
 import { getDb, type Tx } from "@/lib/db";
-import { blocks, comments, entries, matches, pictures, reads, users } from "@/lib/db/schema";
+import { blocks, comments, entries, matches, pictures, polls, pollVotes, reads, rooms, users } from "@/lib/db/schema";
 import { formatWhen } from "@/lib/format";
 import { commentBody } from "@/lib/forms";
 import { notify, notifyChat } from "@/lib/notify";
 import { keepPictures } from "@/lib/picture-store";
 import { getSettings } from "@/lib/queries";
-import { aboutRoom, bump, clearAlerts, inRoom, inShort, markRead } from "@/lib/room-data";
-import { parseRoom } from "@/lib/rooms";
+import { aboutRoom, bump, clearAlerts, inRoom, inShort, markRead, roomOf } from "@/lib/room-data";
+import { EDIT_MINUTES, parseRoom, POLL_MAX } from "@/lib/rooms";
 import { isNew, textProblem } from "@/lib/safety";
 import { isSticker } from "@/lib/stickers";
 
@@ -38,7 +38,7 @@ async function canShow(me: Me, kind: "lobby" | "cup" | "match", id: number) {
 export type Said = { ok: true; id: number } | { ok: false; message: string };
 const no = (message: string): Said => ({ ok: false, message });
 
-export async function say(where: string, what: { text?: string; sticker?: string; quote?: number | null }, files?: FormData): Promise<Said> {
+export async function say(where: string, what: { text?: string; sticker?: string; quote?: number | null; poll?: string[] }, files?: FormData): Promise<Said> {
   const me = await requireUser(), at = parseRoom(where);
   if (!at) return no("This chat is gone.");
   if (me.mutedUntil && me.mutedUntil > new Date()) return no(`You can't write until ${formatWhen(me.mutedUntil)}.`);
@@ -49,6 +49,17 @@ export async function say(where: string, what: { text?: string; sticker?: string
   const words = typeof body === "string" ? "" : body.data;
   const bad = words && textProblem(words, me, (await getSettings()).blockedWords);
   if (bad) return no(bad);
+  let options: string[] | null = null;
+  if (what?.poll !== undefined) {
+    if (!Array.isArray(what.poll) || what.poll.some((x) => typeof x !== "string")) return no("Give at least 2 answers to choose from.");
+    options = [...new Set(what.poll.map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean))];
+    if (!words || words.length > 200) return no("Write a question of up to 200 characters.");
+    if (options.length < 2 || options.length > POLL_MAX || options.some((x) => x.length > 60)) return no(`Give 2 to ${POLL_MAX} different answers, up to 60 characters each.`);
+    const wrong = textProblem(options.join("\n"), me, (await getSettings()).blockedWords);
+    if (wrong) return no(wrong);
+    if (!(await canShow(me, at.kind, at.id))) return no(at.kind === "match" ? "Only the two players can ask here." : "Only this cup's players can make a poll here.");
+    if (!isStaff(me) && (await overLimit(`polls:${me.id}`, 5, 1440))) return no("That's 5 polls today. Try again tomorrow.");
+  }
   if (!isStaff(me) && (await overLimit(`chat:${me.id}`, isNew(me) ? 25 : 60, 5))) return no("You're sending a lot. Take a short break.");
   let picture: number | undefined;
   if (some) {
@@ -66,8 +77,9 @@ export async function say(where: string, what: { text?: string; sticker?: string
     const [parent] = quote ? await tx.select({ id: comments.id, authorId: comments.authorId }).from(comments).where(and(eq(comments.id, quote), inRoom(at.kind, at.id), isNull(comments.removedAt))) : [];
     const [row] = await tx.insert(comments).values({ authorId: me.id, body: words, sticker, parentId: parent?.id ?? null, lobby: at.kind === "lobby", cupId: at.kind === "cup" ? at.id : null, matchId: at.kind === "match" ? at.id : null }).returning({ id: comments.id });
     if (picture) await tx.update(pictures).set({ commentId: row.id }).where(eq(pictures.id, picture));
+    if (options) await tx.insert(polls).values({ commentId: row.id, options });
     await bump(tx, at.room);
-    const href = `${about.href}#c${row.id}`, said = picture && !words ? `${me.username} sent a picture` : sticker ? `${me.username} sent a s${inShort({ body: "", sticker }).slice(1)}` : `${me.username}: “${inShort({ body: words, sticker })}”`;
+    const href = `${about.href}#c${row.id}`, said = picture && !words ? `${me.username} sent a picture` : sticker ? `${me.username} sent a s${inShort({ body: "", sticker }).slice(1)}` : `${me.username}${options ? " asks" : ""}: “${inShort({ body: words, sticker })}”`;
     const names = [...new Set([...words.matchAll(/(?<![\w.-])@([a-z0-9_.-]{3,30})/gi)].map((m) => m[1].toLowerCase().replace(/[.-]+$/, "")))].slice(0, 5);
     const named = names.length ? (await tx.select({ id: users.id }).from(users).where(inArray(users.username, names))).map((u) => u.id) : [];
     // People who blocked the writer hear nothing, and neither does anyone looking at the chat right now.
@@ -90,4 +102,63 @@ export async function seen(where: string, lastId: number) {
   await markRead(me.id, at.room, lastId);
   const about = await aboutRoom(await getDb(), at.kind, at.id);
   if (about && (await clearAlerts(me.id, about.href))) revalidatePath("/", "layout"); // the bell's number goes down
+}
+
+const isId = (n: unknown): n is number => typeof n === "number" && Number.isInteger(n) && n > 0 && n < 2_147_483_648;
+const GONE = { ok: false, message: "That message is gone." };
+// The message and its chat, held so that two changes can't cross.
+async function hold(tx: Tx, id: number) {
+  const [c] = await tx.select().from(comments).where(and(eq(comments.id, id), isNull(comments.removedAt))).for("update");
+  const room = c && roomOf(c);
+  return c && room ? { c, room } : null;
+}
+
+// Fixes the words of your own message, soon after sending it.
+export async function editMessage(id: number, text: string): Promise<{ ok: boolean; message: string }> {
+  const me = await requireUser();
+  if (!isId(id)) return GONE;
+  if (me.mutedUntil && me.mutedUntil > new Date()) return { ok: false, message: `You can't write until ${formatWhen(me.mutedUntil)}.` };
+  const body = commentBody.safeParse(text);
+  if (!body.success) return { ok: false, message: body.error.issues[0].message };
+  const bad = textProblem(body.data, me, (await getSettings()).blockedWords);
+  if (bad) return { ok: false, message: bad };
+  if (await overLimit(`edit:${me.id}`, 30, 15)) return { ok: false, message: "Slow down a little." };
+  return (await getDb()).transaction(async (tx) => {
+    const m = await hold(tx, id);
+    if (!m || m.c.authorId !== me.id || !m.c.body) return GONE;
+    if (Date.now() - m.c.createdAt.getTime() > EDIT_MINUTES * 60_000) return { ok: false, message: `You can edit a message for ${EDIT_MINUTES} minutes after sending it.` };
+    if ((await tx.select({ id: polls.commentId }).from(polls).where(eq(polls.commentId, id))).length) return { ok: false, message: "A poll can't be edited once people can vote. Delete it and ask again." };
+    if (m.c.body !== body.data) await tx.update(comments).set({ body: body.data, editedAt: new Date() }).where(eq(comments.id, id));
+    await bump(tx, m.room);
+    return { ok: true, message: "" };
+  });
+}
+
+// The team keeps one message at the top of a chat.
+export async function pinMessage(id: number, on: boolean): Promise<{ ok: boolean; message: string }> {
+  await requireStaff();
+  if (!isId(id)) return GONE;
+  return (await getDb()).transaction(async (tx) => {
+    const m = await hold(tx, id);
+    if (!m) return GONE;
+    await bump(tx, m.room);
+    await tx.update(rooms).set({ pinnedId: on ? id : null }).where(on ? eq(rooms.room, m.room) : and(eq(rooms.room, m.room), eq(rooms.pinnedId, id)));
+    return { ok: true, message: "" };
+  });
+}
+
+// One vote each. Choosing the same answer again takes it back.
+export async function votePoll(id: number, choice: number): Promise<{ ok: boolean; message: string }> {
+  const me = await requireUser();
+  if (!isId(id) || !Number.isInteger(choice)) return GONE;
+  if (await overLimit(`vote-poll:${me.id}`, 60, 10)) return { ok: false, message: "Slow down a little." };
+  return (await getDb()).transaction(async (tx) => {
+    const m = await hold(tx, id), [p] = m ? await tx.select().from(polls).where(eq(polls.commentId, id)) : [];
+    if (!m || !p || choice < 0 || choice >= p.options.length) return GONE;
+    const [had] = await tx.select({ choice: pollVotes.choice }).from(pollVotes).where(and(eq(pollVotes.commentId, id), eq(pollVotes.userId, me.id)));
+    if (had?.choice === choice) await tx.delete(pollVotes).where(and(eq(pollVotes.commentId, id), eq(pollVotes.userId, me.id)));
+    else await tx.insert(pollVotes).values({ commentId: id, userId: me.id, choice }).onConflictDoUpdate({ target: [pollVotes.commentId, pollVotes.userId], set: { choice } });
+    await bump(tx, m.room);
+    return { ok: true, message: "" };
+  });
 }

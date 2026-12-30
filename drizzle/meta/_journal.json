@@ -148,6 +148,13 @@
       "when": 1798629427465,
       "tag": "0020_places_prizes_invites",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798630610757,
+      "tag": "0021_pins_edits_polls",
+      "breakpoints": true
     }
   ]
 }
